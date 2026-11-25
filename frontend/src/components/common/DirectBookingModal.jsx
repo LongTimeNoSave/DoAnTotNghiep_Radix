@@ -1,0 +1,239 @@
+import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useApp } from '../../context/AppContext';
+import { useAuth } from '../../context/AuthContext';
+import { Modal } from './Modal';
+import { MapPin, Clock, Calendar, CheckCircle2 } from 'lucide-react';
+
+export const DirectBookingModal = ({ technician, isOpen, onClose }) => {
+  const { categories, createOrder } = useApp();
+  const { currentUser } = useAuth();
+  const navigate = useNavigate();
+
+  const supportedCategories = categories.filter((c) =>
+    technician?.categoryCodes?.includes(c.code)
+  );
+  const availableCategories =
+    supportedCategories.length > 0 ? supportedCategories : categories;
+
+  const [categoryCode, setCategoryCode] = useState(
+    availableCategories[0]?.code || 'electric'
+  );
+  const [description, setDescription] = useState('');
+  const [address, setAddress] = useState(
+    currentUser?.address || '88 Lê Lợi, Phường Bến Nghé, Quận 1, TP.HCM'
+  );
+  const [urgency, setUrgency] = useState('immediate');
+  const [scheduledDateTime, setScheduledDateTime] = useState('Ngày mai, 09:00');
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (technician && isOpen) {
+      const firstCat =
+        categories.find((c) => technician.categoryCodes?.includes(c.code)) ||
+        categories[0];
+      setCategoryCode(firstCat?.code || 'electric');
+      setDescription('');
+      setError('');
+    }
+  }, [technician, isOpen, categories]);
+
+  if (!technician) return null;
+
+  const currentCat =
+    categories.find((c) => c.code === categoryCode) || categories[0];
+
+  const handleConfirm = (e) => {
+    e.preventDefault();
+    if (!description.trim()) {
+      setError('Vui lòng mô tả ngắn gọn sự cố cần thợ kiểm tra.');
+      return;
+    }
+
+    createOrder({
+      customerId: currentUser?.id || 'usr-client-1',
+      customerName: currentUser?.fullName || 'Phan Quốc Huy',
+      customerPhone: currentUser?.phone || '0912 345 678',
+      customerAddress: address.trim() || 'TP. Hồ Chí Minh',
+      categoryCode: currentCat.code,
+      categoryName: currentCat.name,
+      serviceTitle: `Đặt trực tiếp: ${currentCat.name}`,
+      description: description.trim(),
+      urgency,
+      scheduledTime:
+        urgency === 'immediate' ? 'Cấp tốc 15-30 phút' : scheduledDateTime,
+      estimatedPrice: `${currentCat.minPrice.toLocaleString('vi-VN')} đ - ${currentCat.maxPrice.toLocaleString('vi-VN')} đ`,
+      selectedTechnicianId: technician.id,
+      selectedTechnicianName: technician.fullName,
+      selectedTechnicianPhone: technician.phone,
+      selectedTechnicianAvatar: technician.avatar
+    });
+
+    onClose();
+    navigate('/my-orders');
+  };
+
+  return (
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      title="Đặt lịch trực tiếp với kỹ thuật viên"
+      maxWidth="max-w-lg"
+    >
+      <form onSubmit={handleConfirm} className="space-y-4">
+        {/* Technician Summary */}
+        <div className="p-3.5 bg-zinc-50 rounded-xl border border-zinc-200 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <img
+              src={technician.avatar}
+              alt={technician.fullName}
+              className="w-12 h-12 rounded-xl object-cover border border-zinc-200"
+            />
+            <div>
+              <h4 className="text-sm font-bold text-zinc-900">
+                {technician.fullName}
+              </h4>
+              <p className="text-xs text-blue-600 font-medium">
+                {technician.specialty}
+              </p>
+              <div className="flex items-center gap-2 text-[11px] text-zinc-500 mt-0.5">
+                <span>Đánh giá: <strong>{technician.rating} ⭐</strong></span>
+                <span>•</span>
+                <span>Cách bạn: <strong>{technician.distanceKm} km</strong></span>
+              </div>
+            </div>
+          </div>
+          <span
+            className={`px-2.5 py-1 rounded-full text-[11px] font-semibold flex-shrink-0 ${
+              technician.isAvailable
+                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                : 'bg-zinc-100 text-zinc-600 border border-zinc-200'
+            }`}
+          >
+            {technician.isAvailable ? '● Đang rảnh' : '○ Đang bận'}
+          </span>
+        </div>
+
+        {/* Service Category */}
+        <div>
+          <label className="block text-xs font-semibold text-zinc-700 mb-1.5">
+            Chọn hạng mục sửa chữa
+          </label>
+          <select
+            value={categoryCode}
+            onChange={(e) => setCategoryCode(e.target.value)}
+            className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-300 focus:ring-2 focus:ring-blue-600 text-xs font-medium text-zinc-900 bg-white"
+          >
+            {availableCategories.map((cat) => (
+              <option key={cat.code} value={cat.code}>
+                {cat.name} ({cat.minPrice.toLocaleString('vi-VN')} đ –{' '}
+                {cat.maxPrice.toLocaleString('vi-VN')} đ / {cat.unit})
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {/* Description */}
+        <div>
+          <label className="block text-xs font-semibold text-zinc-700 mb-1.5">
+            Mô tả sự cố cần xử lý
+          </label>
+          <textarea
+            rows={3}
+            value={description}
+            onChange={(e) => {
+              setDescription(e.target.value);
+              if (error) setError('');
+            }}
+            placeholder="VD: Máy lạnh phòng khách chảy nước, cần vệ sinh và kiểm tra gas..."
+            className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-300 focus:ring-2 focus:ring-blue-600 text-xs text-zinc-900"
+          />
+          {error && <p className="text-xs text-rose-600 mt-1">{error}</p>}
+        </div>
+
+        {/* Address */}
+        <div>
+          <label className="block text-xs font-semibold text-zinc-700 mb-1.5">
+            Địa chỉ sửa chữa
+          </label>
+          <div className="relative">
+            <MapPin className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              required
+              value={address}
+              onChange={(e) => setAddress(e.target.value)}
+              className="w-full pl-9 pr-3.5 py-2.5 rounded-xl border border-zinc-300 focus:ring-2 focus:ring-blue-600 text-xs text-zinc-900"
+            />
+          </div>
+        </div>
+
+        {/* Timing */}
+        <div className="grid grid-cols-2 gap-2.5">
+          <button
+            type="button"
+            onClick={() => setUrgency('immediate')}
+            className={`p-2.5 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
+              urgency === 'immediate'
+                ? 'bg-blue-50 border-blue-500 text-blue-700'
+                : 'bg-white border-zinc-200 text-zinc-600 hover:bg-zinc-50'
+            }`}
+          >
+            <Clock className="w-3.5 h-3.5" />
+            <span>Đến ngay (15-30p)</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setUrgency('scheduled')}
+            className={`p-2.5 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
+              urgency === 'scheduled'
+                ? 'bg-blue-50 border-blue-500 text-blue-700'
+                : 'bg-white border-zinc-200 text-zinc-600 hover:bg-zinc-50'
+            }`}
+          >
+            <Calendar className="w-3.5 h-3.5" />
+            <span>Hẹn giờ cụ thể</span>
+          </button>
+        </div>
+
+        {urgency === 'scheduled' && (
+          <input
+            type="text"
+            value={scheduledDateTime}
+            onChange={(e) => setScheduledDateTime(e.target.value)}
+            placeholder="VD: Ngày mai, 09:00 sáng"
+            className="w-full px-3.5 py-2 rounded-xl border border-zinc-300 focus:ring-2 focus:ring-blue-600 text-xs"
+          />
+        )}
+
+        {/* Estimated price */}
+        {currentCat && (
+          <div className="p-3 bg-blue-50/70 rounded-xl border border-blue-100 flex items-center justify-between text-xs">
+            <span className="text-zinc-700 font-medium">Khoảng giá niêm yết:</span>
+            <strong className="font-mono text-blue-700">
+              {currentCat.minPrice.toLocaleString('vi-VN')} đ –{' '}
+              {currentCat.maxPrice.toLocaleString('vi-VN')} đ
+            </strong>
+          </div>
+        )}
+
+        <div className="flex items-center justify-end gap-2 pt-2 border-t border-zinc-100">
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-4 py-2 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-zinc-700 text-xs font-semibold transition-colors"
+          >
+            Hủy bỏ
+          </button>
+          <button
+            type="submit"
+            className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-colors flex items-center gap-1.5 shadow-sm"
+          >
+            <CheckCircle2 className="w-4 h-4" />
+            <span>Xác nhận đặt lịch</span>
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+};
