@@ -3,11 +3,11 @@ import { useNavigate } from 'react-router-dom';
 import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
 import { Modal } from './Modal';
-import { MapPin, Clock, Calendar, CheckCircle2 } from 'lucide-react';
+import { MapPin, Clock, Calendar, CheckCircle2, Lock } from 'lucide-react';
 
 export const DirectBookingModal = ({ technician, isOpen, onClose }) => {
   const { categories, createOrder } = useApp();
-  const { currentUser } = useAuth();
+  const { currentUser, isAuthenticated, role } = useAuth();
   const navigate = useNavigate();
 
   const supportedCategories = categories.filter((c) =>
@@ -21,7 +21,7 @@ export const DirectBookingModal = ({ technician, isOpen, onClose }) => {
   );
   const [description, setDescription] = useState('');
   const [address, setAddress] = useState(
-    currentUser?.address || '88 Lê Lợi, Phường Bến Nghé, Quận 1, TP.HCM'
+    currentUser?.address || 'Đường Nguyễn Văn Linh, Quận Hải Châu, TP. Đà Nẵng'
   );
   const [urgency, setUrgency] = useState('immediate');
   const [scheduledDateTime, setScheduledDateTime] = useState('Ngày mai, 09:00');
@@ -40,6 +40,53 @@ export const DirectBookingModal = ({ technician, isOpen, onClose }) => {
 
   if (!technician) return null;
 
+  if (!isAuthenticated || role === 'guest') {
+    return (
+      <Modal
+        isOpen={isOpen}
+        onClose={onClose}
+        title="Yêu cầu đăng nhập tài khoản"
+        maxWidth="max-w-md"
+      >
+        <div className="space-y-4 text-center py-2">
+          <div className="w-12 h-12 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center mx-auto">
+            <Lock className="w-6 h-6" />
+          </div>
+          <div className="space-y-1.5">
+            <h4 className="text-base font-bold text-slate-900">
+              Đăng nhập để đặt lịch với thợ {technician.fullName}
+            </h4>
+            <p className="text-xs text-slate-600 leading-relaxed">
+              Khách vãng lai chỉ có quyền tra cứu bảng giá và xem danh bạ kỹ thuật viên. Vui lòng đăng nhập để đặt thợ, nhắn tin trực tiếp và nhận bảo hành điện tử 30 ngày.
+            </p>
+          </div>
+          <div className="flex items-center justify-center gap-2.5 pt-2">
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                navigate('/register');
+              }}
+              className="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors"
+            >
+              Đăng ký mới
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                navigate('/login?redirect=%2Ftechnicians');
+              }}
+              className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-colors shadow-sm"
+            >
+              Đăng nhập ngay
+            </button>
+          </div>
+        </div>
+      </Modal>
+    );
+  }
+
   const currentCat =
     categories.find((c) => c.code === categoryCode) || categories[0];
 
@@ -54,7 +101,7 @@ export const DirectBookingModal = ({ technician, isOpen, onClose }) => {
       customerId: currentUser?.id || 'usr-client-1',
       customerName: currentUser?.fullName || 'Phan Quốc Huy',
       customerPhone: currentUser?.phone || '0912 345 678',
-      customerAddress: address.trim() || 'TP. Hồ Chí Minh',
+      customerAddress: address.trim() || 'Quận Hải Châu, TP. Đà Nẵng',
       categoryCode: currentCat.code,
       categoryName: currentCat.name,
       serviceTitle: `Đặt trực tiếp: ${currentCat.name}`,
@@ -82,21 +129,21 @@ export const DirectBookingModal = ({ technician, isOpen, onClose }) => {
     >
       <form onSubmit={handleConfirm} className="space-y-4">
         {/* Technician Summary */}
-        <div className="p-3.5 bg-zinc-50 rounded-xl border border-zinc-200 flex items-center justify-between gap-3">
+        <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <img
               src={technician.avatar}
               alt={technician.fullName}
-              className="w-12 h-12 rounded-xl object-cover border border-zinc-200"
+              className="w-12 h-12 rounded-xl object-cover border border-slate-200"
             />
             <div>
-              <h4 className="text-sm font-bold text-zinc-900">
+              <h4 className="text-sm font-bold text-slate-900">
                 {technician.fullName}
               </h4>
               <p className="text-xs text-blue-600 font-medium">
                 {technician.specialty}
               </p>
-              <div className="flex items-center gap-2 text-[11px] text-zinc-500 mt-0.5">
+              <div className="flex items-center gap-2 text-[11px] text-slate-500 mt-0.5">
                 <span>Đánh giá: <strong>{technician.rating} ⭐</strong></span>
                 <span>•</span>
                 <span>Cách bạn: <strong>{technician.distanceKm} km</strong></span>
@@ -107,7 +154,7 @@ export const DirectBookingModal = ({ technician, isOpen, onClose }) => {
             className={`px-2.5 py-1 rounded-full text-[11px] font-semibold flex-shrink-0 ${
               technician.isAvailable
                 ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                : 'bg-zinc-100 text-zinc-600 border border-zinc-200'
+                : 'bg-slate-100 text-slate-600 border border-slate-200'
             }`}
           >
             {technician.isAvailable ? '● Đang rảnh' : '○ Đang bận'}
@@ -116,13 +163,13 @@ export const DirectBookingModal = ({ technician, isOpen, onClose }) => {
 
         {/* Service Category */}
         <div>
-          <label className="block text-xs font-semibold text-zinc-700 mb-1.5">
+          <label className="block text-xs font-semibold text-slate-700 mb-1.5">
             Chọn hạng mục sửa chữa
           </label>
           <select
             value={categoryCode}
             onChange={(e) => setCategoryCode(e.target.value)}
-            className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-300 focus:ring-2 focus:ring-blue-600 text-xs font-medium text-zinc-900 bg-white"
+            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 text-xs font-medium text-slate-900 bg-white"
           >
             {availableCategories.map((cat) => (
               <option key={cat.code} value={cat.code}>
@@ -135,7 +182,7 @@ export const DirectBookingModal = ({ technician, isOpen, onClose }) => {
 
         {/* Description */}
         <div>
-          <label className="block text-xs font-semibold text-zinc-700 mb-1.5">
+          <label className="block text-xs font-semibold text-slate-700 mb-1.5">
             Mô tả sự cố cần xử lý
           </label>
           <textarea
@@ -146,24 +193,24 @@ export const DirectBookingModal = ({ technician, isOpen, onClose }) => {
               if (error) setError('');
             }}
             placeholder="VD: Máy lạnh phòng khách chảy nước, cần vệ sinh và kiểm tra gas..."
-            className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-300 focus:ring-2 focus:ring-blue-600 text-xs text-zinc-900"
+            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 text-xs text-slate-900"
           />
           {error && <p className="text-xs text-rose-600 mt-1">{error}</p>}
         </div>
 
         {/* Address */}
         <div>
-          <label className="block text-xs font-semibold text-zinc-700 mb-1.5">
+          <label className="block text-xs font-semibold text-slate-700 mb-1.5">
             Địa chỉ sửa chữa
           </label>
           <div className="relative">
-            <MapPin className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <MapPin className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               required
               value={address}
               onChange={(e) => setAddress(e.target.value)}
-              className="w-full pl-9 pr-3.5 py-2.5 rounded-xl border border-zinc-300 focus:ring-2 focus:ring-blue-600 text-xs text-zinc-900"
+              className="w-full pl-9 pr-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 text-xs text-slate-900"
             />
           </div>
         </div>
@@ -176,7 +223,7 @@ export const DirectBookingModal = ({ technician, isOpen, onClose }) => {
             className={`p-2.5 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
               urgency === 'immediate'
                 ? 'bg-blue-50 border-blue-500 text-blue-700'
-                : 'bg-white border-zinc-200 text-zinc-600 hover:bg-zinc-50'
+                : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
             }`}
           >
             <Clock className="w-3.5 h-3.5" />
@@ -188,7 +235,7 @@ export const DirectBookingModal = ({ technician, isOpen, onClose }) => {
             className={`p-2.5 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
               urgency === 'scheduled'
                 ? 'bg-blue-50 border-blue-500 text-blue-700'
-                : 'bg-white border-zinc-200 text-zinc-600 hover:bg-zinc-50'
+                : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
             }`}
           >
             <Calendar className="w-3.5 h-3.5" />
@@ -202,14 +249,14 @@ export const DirectBookingModal = ({ technician, isOpen, onClose }) => {
             value={scheduledDateTime}
             onChange={(e) => setScheduledDateTime(e.target.value)}
             placeholder="VD: Ngày mai, 09:00 sáng"
-            className="w-full px-3.5 py-2 rounded-xl border border-zinc-300 focus:ring-2 focus:ring-blue-600 text-xs"
+            className="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 text-xs"
           />
         )}
 
         {/* Estimated price */}
         {currentCat && (
           <div className="p-3 bg-blue-50/70 rounded-xl border border-blue-100 flex items-center justify-between text-xs">
-            <span className="text-zinc-700 font-medium">Khoảng giá niêm yết:</span>
+            <span className="text-slate-700 font-medium">Khoảng giá niêm yết:</span>
             <strong className="font-mono text-blue-700">
               {currentCat.minPrice.toLocaleString('vi-VN')} đ –{' '}
               {currentCat.maxPrice.toLocaleString('vi-VN')} đ
@@ -217,11 +264,11 @@ export const DirectBookingModal = ({ technician, isOpen, onClose }) => {
           </div>
         )}
 
-        <div className="flex items-center justify-end gap-2 pt-2 border-t border-zinc-100">
+        <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-zinc-700 text-xs font-semibold transition-colors"
+            className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors"
           >
             Hủy bỏ
           </button>

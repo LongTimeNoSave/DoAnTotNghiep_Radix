@@ -80,25 +80,25 @@ export const AlgorithmConfig = () => {
   };
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+    <div className="max-w-5xl space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-zinc-200 pb-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 pb-6">
         <div>
-          <div className="flex items-center gap-2 text-indigo-600 font-semibold text-xs tracking-wider uppercase mb-1">
+          <div className="flex items-center gap-2 text-blue-600 font-semibold text-xs tracking-wider uppercase mb-1">
             <Sliders className="w-4 h-4" />
             <span>MCDM Matching Optimization Engine</span>
           </div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-zinc-900 tracking-tight">
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
             Cấu hình Trọng số Ghép cặp Đa tiêu chí
           </h1>
-          <p className="text-sm text-zinc-500 mt-1">
+          <p className="text-sm text-slate-500 mt-1">
             Điều chỉnh trọng số quyết định (w₁, w₂, w₃, w₄) để tối ưu độ hài lòng và tốc độ phản hồi cho từng nhóm dịch vụ
           </p>
         </div>
       </div>
 
       {/* Tabs chọn danh mục dịch vụ */}
-      <div className="bg-white p-3 rounded-2xl border border-zinc-200 shadow-sm flex items-center gap-2 overflow-x-auto">
+      <div className="bg-white p-3 rounded-2xl border border-slate-200 shadow-sm flex items-center gap-2 overflow-x-auto">
         {categories.map((cat) => (
           <button
             key={cat.id}
@@ -106,8 +106,8 @@ export const AlgorithmConfig = () => {
             onClick={() => handleSelectCategory(cat.code)}
             className={`px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all ${
               selectedCategoryCode === cat.code
-                ? 'bg-indigo-600 text-white shadow-sm'
-                : 'bg-zinc-100 text-zinc-600 hover:bg-zinc-200'
+                ? 'bg-blue-600 text-white shadow-sm'
+                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
             }`}
           >
             {cat.name}
@@ -116,18 +116,18 @@ export const AlgorithmConfig = () => {
       </div>
 
       {/* Công thức toán học & Nguyên lý */}
-      <div className="bg-gradient-to-r from-indigo-900 to-zinc-900 text-white p-6 rounded-2xl shadow-sm space-y-3">
-        <div className="flex items-center gap-2 text-indigo-300 text-xs font-bold uppercase tracking-wider">
+      <div className="bg-[#26251e] text-white p-6 rounded-2xl shadow-sm space-y-3">
+        <div className="flex items-center gap-2 text-[#dfdedb] text-xs font-bold uppercase tracking-wider">
           <Calculator className="w-4 h-4" />
           <span>Mô hình tính điểm Matching Score tự động</span>
         </div>
-        <p className="text-sm text-zinc-300 leading-relaxed">
+        <p className="text-sm text-slate-300 leading-relaxed">
           Hệ thống áp dụng phương pháp Đánh giá Đa tiêu chí (MCDM). Mỗi thợ trong bán kính hoạt động sẽ nhận điểm phù hợp tổng hợp theo công thức:
         </p>
         <div className="bg-black/40 p-4 rounded-xl font-mono text-sm sm:text-base text-amber-300 border border-white/10 overflow-x-auto">
           Score = (w₁ · S_khoang_cach + w₂ · S_uy_tin + w₃ · S_nhan_viec + w₄ · S_tinh_trang_ranh) × 100
         </div>
-        <div className="flex items-center gap-4 text-xs text-zinc-400 pt-1">
+        <div className="flex items-center gap-4 text-xs text-slate-400 pt-1">
           <span>Ràng buộc hệ thống: <strong>w₁ + w₂ + w₃ + w₄ = 1.0 (100%)</strong></span>
           <span>•</span>
           <span>Thang điểm kết quả: <strong>0 – 100 điểm</strong></span>
@@ -135,13 +135,13 @@ export const AlgorithmConfig = () => {
       </div>
 
       {/* Form điều chỉnh 4 trọng số */}
-      <form onSubmit={handleSave} className="bg-white rounded-2xl border border-zinc-200 shadow-sm p-6 sm:p-8 space-y-8">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-zinc-100 pb-4">
+      <form onSubmit={handleSave} className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-8 space-y-8">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-4">
           <div>
-            <h2 className="text-lg font-bold text-zinc-900">
-              Điều chỉnh trọng số cho: <span className="text-indigo-600 font-extrabold">{categories.find(c => c.code === selectedCategoryCode)?.name}</span>
+            <h2 className="text-lg font-bold text-slate-900">
+              Điều chỉnh trọng số cho: <span className="text-blue-600 font-extrabold">{categories.find(c => c.code === selectedCategoryCode)?.name}</span>
             </h2>
-            <p className="text-xs text-zinc-500 mt-0.5">Kéo thanh trượt hoặc nhập số thập phân trực tiếp</p>
+            <p className="text-xs text-slate-500 mt-0.5">Kéo thanh trượt hoặc nhập số thập phân trực tiếp</p>
           </div>
 
           {/* Ràng buộc tổng = 1.0 indicator */}
@@ -167,7 +167,7 @@ export const AlgorithmConfig = () => {
             <button
               type="button"
               onClick={handleResetDefault}
-              className="p-2 rounded-xl text-zinc-500 hover:text-zinc-900 hover:bg-zinc-100 transition-colors"
+              className="p-2 rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors"
               title="Khôi phục mặc định"
             >
               <RotateCcw className="w-4 h-4" />
@@ -178,17 +178,17 @@ export const AlgorithmConfig = () => {
         {/* 4 Sliders */}
         <div className="space-y-6">
           {/* w1: Khoảng cách */}
-          <div className="p-5 rounded-2xl bg-zinc-50/70 border border-zinc-200/80 space-y-3">
+          <div className="p-5 rounded-2xl bg-slate-50/70 border border-slate-200/80 space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2.5">
                 <div className="w-8 h-8 rounded-lg bg-blue-100 text-blue-700 flex items-center justify-center">
                   <Navigation className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-bold text-zinc-900">
+                  <h3 className="text-sm font-bold text-slate-900">
                     Trọng số Khoảng cách địa lý (w₁)
                   </h3>
-                  <p className="text-xs text-zinc-500">Ưu tiên thợ có vị trí thực tế gần khách hàng nhất</p>
+                  <p className="text-xs text-slate-500">Ưu tiên thợ có vị trí thực tế gần khách hàng nhất</p>
                 </div>
               </div>
               <div className="flex items-center gap-2">
@@ -199,9 +199,9 @@ export const AlgorithmConfig = () => {
                   max="1"
                   value={weights.w1_distance}
                   onChange={e => handleSliderChange('w1_distance', e.target.value)}
-                  className="w-20 px-2.5 py-1 text-right font-mono font-bold text-sm rounded-lg border border-zinc-300 focus:ring-2 focus:ring-indigo-600"
+                  className="w-20 px-2.5 py-1 text-right font-mono font-bold text-sm rounded-lg border border-slate-300 focus:ring-2 focus:ring-blue-600"
                 />
-                <span className="text-xs font-bold text-zinc-700 w-10">({(weights.w1_distance * 100).toFixed(0)}%)</span>
+                <span className="text-xs font-bold text-slate-700 w-10">({(weights.w1_distance * 100).toFixed(0)}%)</span>
               </div>
             </div>
             <input
@@ -211,22 +211,22 @@ export const AlgorithmConfig = () => {
               step="0.05"
               value={weights.w1_distance}
               onChange={e => handleSliderChange('w1_distance', e.target.value)}
-              className="w-full accent-blue-600 h-2 bg-zinc-200 rounded-lg cursor-pointer"
+              className="w-full accent-blue-600 h-2 bg-slate-200 rounded-lg cursor-pointer"
             />
           </div>
 
           {/* w2: Điểm uy tín */}
-          <div className="p-5 rounded-2xl bg-zinc-50/70 border border-zinc-200/80 space-y-3">
+          <div className="p-5 rounded-2xl bg-slate-50/70 border border-slate-200/80 space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2.5">
                 <div className="w-8 h-8 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center">
                   <Star className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-bold text-zinc-900">
+                  <h3 className="text-sm font-bold text-slate-900">
                     Trọng số Điểm uy tín & Đánh giá (w₂)
                   </h3>
-                  <p className="text-xs text-zinc-500">Dựa trên số sao trung bình và số lượt đánh giá thực tế</p>
+                  <p className="text-xs text-slate-500">Dựa trên số sao trung bình và số lượt đánh giá thực tế</p>
                 </div>
               </div>
               <div className="flex items-center gap-2">
@@ -237,9 +237,9 @@ export const AlgorithmConfig = () => {
                   max="1"
                   value={weights.w2_reputation}
                   onChange={e => handleSliderChange('w2_reputation', e.target.value)}
-                  className="w-20 px-2.5 py-1 text-right font-mono font-bold text-sm rounded-lg border border-zinc-300 focus:ring-2 focus:ring-indigo-600"
+                  className="w-20 px-2.5 py-1 text-right font-mono font-bold text-sm rounded-lg border border-slate-300 focus:ring-2 focus:ring-blue-600"
                 />
-                <span className="text-xs font-bold text-zinc-700 w-10">({(weights.w2_reputation * 100).toFixed(0)}%)</span>
+                <span className="text-xs font-bold text-slate-700 w-10">({(weights.w2_reputation * 100).toFixed(0)}%)</span>
               </div>
             </div>
             <input
@@ -249,22 +249,22 @@ export const AlgorithmConfig = () => {
               step="0.05"
               value={weights.w2_reputation}
               onChange={e => handleSliderChange('w2_reputation', e.target.value)}
-              className="w-full accent-amber-500 h-2 bg-zinc-200 rounded-lg cursor-pointer"
+              className="w-full accent-amber-500 h-2 bg-slate-200 rounded-lg cursor-pointer"
             />
           </div>
 
           {/* w3: Tỷ lệ nhận việc */}
-          <div className="p-5 rounded-2xl bg-zinc-50/70 border border-zinc-200/80 space-y-3">
+          <div className="p-5 rounded-2xl bg-slate-50/70 border border-slate-200/80 space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2.5">
                 <div className="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center">
                   <CheckSquare className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-bold text-zinc-900">
+                  <h3 className="text-sm font-bold text-slate-900">
                     Trọng số Tỷ lệ nhận việc (w₃)
                   </h3>
-                  <p className="text-xs text-zinc-500">Tỷ lệ thợ phản hồi nhận việc khi có đơn đề xuất</p>
+                  <p className="text-xs text-slate-500">Tỷ lệ thợ phản hồi nhận việc khi có đơn đề xuất</p>
                 </div>
               </div>
               <div className="flex items-center gap-2">
@@ -275,9 +275,9 @@ export const AlgorithmConfig = () => {
                   max="1"
                   value={weights.w3_acceptance}
                   onChange={e => handleSliderChange('w3_acceptance', e.target.value)}
-                  className="w-20 px-2.5 py-1 text-right font-mono font-bold text-sm rounded-lg border border-zinc-300 focus:ring-2 focus:ring-indigo-600"
+                  className="w-20 px-2.5 py-1 text-right font-mono font-bold text-sm rounded-lg border border-slate-300 focus:ring-2 focus:ring-blue-600"
                 />
-                <span className="text-xs font-bold text-zinc-700 w-10">({(weights.w3_acceptance * 100).toFixed(0)}%)</span>
+                <span className="text-xs font-bold text-slate-700 w-10">({(weights.w3_acceptance * 100).toFixed(0)}%)</span>
               </div>
             </div>
             <input
@@ -287,22 +287,22 @@ export const AlgorithmConfig = () => {
               step="0.05"
               value={weights.w3_acceptance}
               onChange={e => handleSliderChange('w3_acceptance', e.target.value)}
-              className="w-full accent-emerald-500 h-2 bg-zinc-200 rounded-lg cursor-pointer"
+              className="w-full accent-emerald-500 h-2 bg-slate-200 rounded-lg cursor-pointer"
             />
           </div>
 
           {/* w4: Tình trạng rảnh */}
-          <div className="p-5 rounded-2xl bg-zinc-50/70 border border-zinc-200/80 space-y-3">
+          <div className="p-5 rounded-2xl bg-slate-50/70 border border-slate-200/80 space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-indigo-100 text-indigo-700 flex items-center justify-center">
+                <div className="w-8 h-8 rounded-lg bg-blue-100 text-blue-700 flex items-center justify-center">
                   <Clock className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-bold text-zinc-900">
+                  <h3 className="text-sm font-bold text-slate-900">
                     Trọng số Tình trạng sẵn sàng nhận việc (w₄)
                   </h3>
-                  <p className="text-xs text-zinc-500">Cộng điểm ưu tiên cho thợ đang bật nút Trạng thái rảnh</p>
+                  <p className="text-xs text-slate-500">Cộng điểm ưu tiên cho thợ đang bật nút Trạng thái rảnh</p>
                 </div>
               </div>
               <div className="flex items-center gap-2">
@@ -313,9 +313,9 @@ export const AlgorithmConfig = () => {
                   max="1"
                   value={weights.w4_availability}
                   onChange={e => handleSliderChange('w4_availability', e.target.value)}
-                  className="w-20 px-2.5 py-1 text-right font-mono font-bold text-sm rounded-lg border border-zinc-300 focus:ring-2 focus:ring-indigo-600"
+                  className="w-20 px-2.5 py-1 text-right font-mono font-bold text-sm rounded-lg border border-slate-300 focus:ring-2 focus:ring-blue-600"
                 />
-                <span className="text-xs font-bold text-zinc-700 w-10">({(weights.w4_availability * 100).toFixed(0)}%)</span>
+                <span className="text-xs font-bold text-slate-700 w-10">({(weights.w4_availability * 100).toFixed(0)}%)</span>
               </div>
             </div>
             <input
@@ -325,7 +325,7 @@ export const AlgorithmConfig = () => {
               step="0.05"
               value={weights.w4_availability}
               onChange={e => handleSliderChange('w4_availability', e.target.value)}
-              className="w-full accent-indigo-600 h-2 bg-zinc-200 rounded-lg cursor-pointer"
+              className="w-full accent-blue-600 h-2 bg-slate-200 rounded-lg cursor-pointer"
             />
           </div>
         </div>
@@ -338,14 +338,14 @@ export const AlgorithmConfig = () => {
           </div>
         )}
 
-        <div className="flex items-center justify-end gap-3 pt-4 border-t border-zinc-100">
+        <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100">
           <button
             type="submit"
             disabled={!isValid}
             className={`px-6 py-3 rounded-xl font-semibold text-sm flex items-center gap-2 transition-all shadow-sm ${
               isValid
-                ? 'bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer'
-                : 'bg-zinc-200 text-zinc-400 cursor-not-allowed'
+                ? 'bg-blue-600 hover:bg-blue-700 text-white cursor-pointer'
+                : 'bg-slate-200 text-slate-400 cursor-not-allowed'
             }`}
           >
             <Save className="w-4 h-4" />

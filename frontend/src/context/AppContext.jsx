@@ -9,10 +9,22 @@ import {
   INITIAL_REVIEWS,
   INITIAL_USERS
 } from '../data/mockData';
+import {
+  backendApi,
+  mapCategoryFromApi,
+  mapTechnicianFromApi,
+  mapOrderFromApi
+} from '../services/backendApi';
+import {
+  matchTechniciansForCategory,
+  resolveDaNangCoords
+} from '../services/mockApi';
+import { normalizeCertificatesList } from '../utils/credentialUtils';
 
 const AppContext = createContext();
 
 export const AppProvider = ({ children }) => {
+  const [isBackendOnline, setIsBackendOnline] = useState(false);
   // 1. Categories
   const [categories, setCategories] = useState(() => {
     const saved = localStorage.getItem('radix_categories');
@@ -21,19 +33,19 @@ export const AppProvider = ({ children }) => {
 
   // 2. Technicians
   const [technicians, setTechnicians] = useState(() => {
-    const saved = localStorage.getItem('radix_technicians_dn');
+    const saved = localStorage.getItem('radix_technicians_dn_v2');
     return saved ? JSON.parse(saved) : INITIAL_TECHNICIANS;
   });
 
   // 3. Orders
   const [orders, setOrders] = useState(() => {
-    const saved = localStorage.getItem('radix_orders');
+    const saved = localStorage.getItem('radix_orders_dn_v2');
     return saved ? JSON.parse(saved) : INITIAL_ORDERS;
   });
 
   // 4. Chats (Key: orderId)
   const [chats, setChats] = useState(() => {
-    const saved = localStorage.getItem('radix_chats');
+    const saved = localStorage.getItem('radix_chats_dn_v2');
     return saved ? JSON.parse(saved) : INITIAL_CHATS;
   });
 
@@ -57,7 +69,7 @@ export const AppProvider = ({ children }) => {
 
   // 8. Users
   const [usersList, setUsersList] = useState(() => {
-    const saved = localStorage.getItem('radix_users_list');
+    const saved = localStorage.getItem('radix_users_dn_v2');
     return saved ? JSON.parse(saved) : INITIAL_USERS;
   });
 
@@ -69,14 +81,131 @@ export const AppProvider = ({ children }) => {
 
   // Đồng bộ LocalStorage
   useEffect(() => { localStorage.setItem('radix_categories', JSON.stringify(categories)); }, [categories]);
-  useEffect(() => { localStorage.setItem('radix_technicians_dn', JSON.stringify(technicians)); }, [technicians]);
-  useEffect(() => { localStorage.setItem('radix_orders', JSON.stringify(orders)); }, [orders]);
-  useEffect(() => { localStorage.setItem('radix_chats', JSON.stringify(chats)); }, [chats]);
+  useEffect(() => { localStorage.setItem('radix_technicians_dn_v2', JSON.stringify(technicians)); }, [technicians]);
+  useEffect(() => { localStorage.setItem('radix_orders_dn_v2', JSON.stringify(orders)); }, [orders]);
+  useEffect(() => { localStorage.setItem('radix_chats_dn_v2', JSON.stringify(chats)); }, [chats]);
   useEffect(() => { localStorage.setItem('radix_algorithm_weights', JSON.stringify(algorithmWeights)); }, [algorithmWeights]);
   useEffect(() => { localStorage.setItem('radix_disputes', JSON.stringify(disputes)); }, [disputes]);
   useEffect(() => { localStorage.setItem('radix_reviews', JSON.stringify(reviews)); }, [reviews]);
-  useEffect(() => { localStorage.setItem('radix_users_list', JSON.stringify(usersList)); }, [usersList]);
+  useEffect(() => { localStorage.setItem('radix_users_dn_v2', JSON.stringify(usersList)); }, [usersList]);
   useEffect(() => { localStorage.setItem('radix_favorite_techs', JSON.stringify(favoriteTechIds)); }, [favoriteTechIds]);
+
+  // Hàm đồng bộ toàn diện với Backend theo đúng phân quyền hiện tại (Public / Worker / Admin)
+  const refreshBackendData = async () => {
+    try {
+      await backendApi.ping();
+      setIsBackendOnline(true);
+
+      const token = localStorage.getItem('radix_access_token');
+      const activeRole = localStorage.getItem('radix_auth_role');
+
+      const [apiCats, apiPublicTechs] = await Promise.all([
+        backendApi.getCategories(),
+        backendApi.getTechnicians(),
+      ]);
+
+      if (Array.isArray(apiCats) && apiCats.length > 0) {
+        setCategories(apiCats.map(mapCategoryFromApi));
+      }
+
+      // 1. Nếu là Admin đã có JWT -> Tải TOÀN BỘ hồ sơ thợ (pending + approved + rejected) & danh sách User từ PostgreSQL
+      if (token && activeRole === 'admin') {
+        try {
+          const [adminTechs, adminUsers] = await Promise.all([
+            backendApi.getAdminTechnicians(),
+            backendApi.getAdminUsers(),
+          ]);
+
+          if (Array.isArray(adminTechs)) {
+            const mappedAdminTechs = adminTechs.map(mapTechnicianFromApi);
+            const backendIds = new Set(mappedAdminTechs.map((t) => t.id));
+            setTechnicians((prev) => {
+              // Giữ lại các bản ghi tạo cục bộ khi offline (nếu có) chưa có trên DB
+              const localOnly = prev.filter(
+                (t) =>
+                  !backendIds.has(t.id) &&
+                  t.approvalStatus !== 'approved' &&
+                  String(t.id).startsWith('usr-')
+              );
+              return [...localOnly, ...mappedAdminTechs];
+            });
+          }
+
+          if (Array.isArray(adminUsers) && adminUsers.length > 0) {
+            setUsersList(
+              adminUsers.map((u) => ({
+                id: u.id,
+                username: u.username,
+                fullName: u.full_name || u.username,
+                email: u.email,
+                phone: u.phone || '0905 000 000',
+                role: u.role,
+                status: u.is_active ? 'active' : 'locked',
+                createdAt: u.date_joined?.slice(0, 10) || '2026-03-30',
+              }))
+            );
+          }
+        } catch {
+          // Nếu token chưa phải quyền admin trên DB thì fallback sang danh sách public
+        }
+      } else if (Array.isArray(apiPublicTechs) && apiPublicTechs.length > 0) {
+        // 2. Với Khách hàng / Vãng lai / Thợ -> Ghép danh sách thợ đã duyệt từ DB + các hồ sơ pending/rejected cục bộ
+        const mappedPublic = apiPublicTechs.map(mapTechnicianFromApi);
+        const publicIds = new Set(mappedPublic.map((t) => t.id));
+        setTechnicians((prev) => {
+          const nonApproved = prev.filter(
+            (t) => t.approvalStatus !== 'approved' && !publicIds.has(t.id)
+          );
+          return [...mappedPublic, ...nonApproved];
+        });
+      }
+
+      // 3. Nếu đang đăng nhập vai trò Thợ -> Tải chính xác hồ sơ cá nhân của thợ đó (kể cả đang pending / rejected)
+      if (token && activeRole === 'technician') {
+        try {
+          const myTechRaw = await backendApi.getWorkerProfile();
+          if (myTechRaw?.id) {
+            const mappedMe = mapTechnicianFromApi(myTechRaw);
+            setTechnicians((prev) => {
+              const exists = prev.some(
+                (t) => t.id === mappedMe.id || t.userId === mappedMe.id
+              );
+              if (exists) {
+                return prev.map((t) =>
+                  t.id === mappedMe.id || t.userId === mappedMe.id ? mappedMe : t
+                );
+              }
+              return [mappedMe, ...prev];
+            });
+          }
+        } catch {
+          /* ignore */
+        }
+      }
+
+      // 4. Đồng bộ danh sách đơn hàng nếu đã đăng nhập
+      if (token) {
+        const apiOrders = await backendApi.getOrders();
+        if (Array.isArray(apiOrders) && apiOrders.length > 0) {
+          setOrders(apiOrders.map(mapOrderFromApi));
+        }
+      }
+    } catch {
+      setIsBackendOnline(false);
+    }
+  };
+
+  // Kiểm tra kết nối Backend Django + PostGIS khi khởi chạy & mỗi khi đổi tài khoản / vai trò
+  useEffect(() => {
+    refreshBackendData();
+    const handleAuthChange = () => {
+      refreshBackendData();
+    };
+    window.addEventListener('radix-auth-changed', handleAuthChange);
+    return () => {
+      window.removeEventListener('radix-auth-changed', handleAuthChange);
+    };
+  }, []);
 
   // ================= CÁC HÀM XỬ LÝ NGHIỆP VỤ (ACTIONS) =================
 
@@ -91,7 +220,7 @@ export const AppProvider = ({ children }) => {
       customerId: orderData.customerId || 'usr-client-1',
       customerName: orderData.customerName || 'Khách hàng',
       customerPhone: orderData.customerPhone || '0912 345 678',
-      customerAddress: orderData.customerAddress || 'TP. Hồ Chí Minh',
+      customerAddress: orderData.customerAddress || 'Quận Hải Châu, TP. Đà Nẵng',
       categoryCode: orderData.categoryCode,
       categoryName: orderData.categoryName,
       serviceTitle: orderData.serviceTitle || `Yêu cầu dịch vụ ${orderData.categoryName}`,
@@ -131,7 +260,172 @@ export const AppProvider = ({ children }) => {
       }));
     }
 
+    if (isBackendOnline && localStorage.getItem('radix_access_token')) {
+      backendApi
+        .createOrder({
+          category_code: orderData.categoryCode,
+          service_title: newOrder.serviceTitle,
+          description: orderData.description,
+          customer_address: newOrder.customerAddress,
+          urgency: newOrder.urgency,
+          scheduled_time: newOrder.scheduledTime,
+        })
+        .catch(() => {});
+    }
+
     return newOrder;
+  };
+
+  // --- Gọi thợ tự động kiểu Grab (1 chạm: Quét Radar -> Ghép thợ #1 -> Tạo đơn nhận ngay) ---
+  const autoDispatchOrder = async (orderData) => {
+    const coords = resolveDaNangCoords(orderData.customerAddress);
+    const serviceTitle =
+      orderData.serviceTitle || `Gọi thợ nhanh: ${orderData.categoryName}`;
+    const description =
+      orderData.description ||
+      'Khách hàng gọi thợ nhanh qua chế độ điều phối tự động (Auto-Dispatch).';
+    const scheduledTime =
+      orderData.scheduledTime || 'Cấp tốc 15-30 phút';
+
+    // 1. Ưu tiên gọi API PostGIS + MCDM thật trên Backend khi đã đăng nhập JWT
+    if (isBackendOnline && localStorage.getItem('radix_access_token')) {
+      try {
+        const res = await backendApi.autoDispatchOrder({
+          category_code: orderData.categoryCode,
+          latitude: coords.lat,
+          longitude: coords.lng,
+          customer_address: orderData.customerAddress,
+          service_title: serviceTitle,
+          description,
+          urgency: orderData.urgency || 'immediate',
+          scheduled_time: scheduledTime,
+        });
+
+        if (res?.order) {
+          const mappedTech = res.matched_technician
+            ? mapTechnicianFromApi(res.matched_technician)
+            : null;
+          const mappedOrder = mapOrderFromApi(res.order);
+          if (mappedTech?.avatar) {
+            mappedOrder.technicianAvatar = mappedTech.avatar;
+          }
+
+          setOrders((prev) => [mappedOrder, ...prev]);
+
+          if (mappedTech) {
+            const eta = Math.max(8, Math.round((mappedTech.distanceKm || 1.2) * 6));
+            setChats((prev) => ({
+              ...prev,
+              [mappedOrder.id]: [
+                {
+                  id: 'msg-' + Date.now(),
+                  senderId: 'system',
+                  senderName: 'Hệ thống RADIX',
+                  text: `Đã ghép tự động kỹ thuật viên ${mappedTech.fullName} (Điểm phù hợp ${mappedTech.matchingScore}/100 · Cách ${mappedTech.distanceKm} km, dự kiến có mặt sau ~${eta} phút).`,
+                  timestamp: new Date().toLocaleTimeString([], {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  }),
+                },
+              ],
+            }));
+          }
+
+          return { order: mappedOrder, technician: mappedTech };
+        }
+      } catch {
+        /* fallback sang tính toán điều phối tức thì phía client */
+      }
+    }
+
+    // 2. Chế độ Hybrid / Demo không cần JWT: Chấm điểm MCDM và chọn thợ #1 đang rảnh
+    let ranked = [];
+    if (isBackendOnline) {
+      try {
+        const rec = await backendApi.recommendTechnicians({
+          category_code: orderData.categoryCode,
+          latitude: coords.lat,
+          longitude: coords.lng,
+        });
+        if (Array.isArray(rec?.results)) {
+          ranked = rec.results.map(mapTechnicianFromApi);
+        }
+      } catch {
+        /* fallback local */
+      }
+    }
+
+    if (ranked.length === 0) {
+      ranked = matchTechniciansForCategory(
+        technicians,
+        orderData.categoryCode,
+        algorithmWeights,
+        orderData.customerAddress
+      );
+    }
+
+    const chosen = ranked.find((t) => t.isAvailable) || ranked[0] || null;
+    const newId = `ORD-2026-${String(orders.length + 1).padStart(3, '0')}`;
+    const newNumber = `RDX-${Math.floor(1000 + Math.random() * 9000)}`;
+
+    const newOrder = {
+      id: newId,
+      orderNumber: newNumber,
+      customerId: orderData.customerId || 'usr-client-1',
+      customerName: orderData.customerName || 'Khách hàng',
+      customerPhone: orderData.customerPhone || '0912 345 678',
+      customerAddress:
+        orderData.customerAddress || 'Quận Hải Châu, TP. Đà Nẵng',
+      categoryCode: orderData.categoryCode,
+      categoryName: orderData.categoryName,
+      serviceTitle,
+      description,
+      urgency: orderData.urgency || 'immediate',
+      scheduledTime,
+      estimatedPrice: orderData.estimatedPrice || '150.000 đ - 450.000 đ',
+      finalPrice: null,
+      technicianId: chosen?.id || null,
+      technicianName: chosen?.fullName || null,
+      technicianPhone: chosen?.phone || null,
+      technicianAvatar: chosen?.avatar || null,
+      status: chosen ? 'accepted' : 'pending',
+      createdAt: new Date().toISOString(),
+      acceptedAt: chosen ? new Date().toISOString() : null,
+      startedAt: null,
+      completedAt: null,
+      rating: null,
+      reviewComment: '',
+    };
+
+    setOrders((prev) => [newOrder, ...prev]);
+
+    if (chosen) {
+      const eta = Math.max(8, Math.round((chosen.distanceKm || 1.2) * 6));
+      setChats((prev) => ({
+        ...prev,
+        [newId]: [
+          {
+            id: 'msg-' + Date.now(),
+            senderId: 'system',
+            senderName: 'Hệ thống RADIX',
+            text: `Đã ghép tự động kỹ thuật viên ${chosen.fullName} (Điểm phù hợp ${chosen.matchingScore}/100 · Cách ${chosen.distanceKm} km, dự kiến có mặt sau ~${eta} phút).`,
+            timestamp: new Date().toLocaleTimeString([], {
+              hour: '2-digit',
+              minute: '2-digit',
+            }),
+          },
+        ],
+      }));
+    }
+
+    return { order: newOrder, technician: chosen };
+  };
+
+  // Helper gọi Backend an toàn khi đã đăng nhập JWT
+  const callBackend = (fn) => {
+    if (isBackendOnline && localStorage.getItem('radix_access_token')) {
+      Promise.resolve(fn()).catch(() => {});
+    }
   };
 
   // --- Thợ chấp nhận đơn ---
@@ -151,7 +445,6 @@ export const AppProvider = ({ children }) => {
       return ord;
     }));
 
-    // Khởi tạo kênh chat
     setChats(prev => ({
       ...prev,
       [orderId]: prev[orderId] || [
@@ -164,94 +457,240 @@ export const AppProvider = ({ children }) => {
         }
       ]
     }));
+
+    callBackend(() => backendApi.acceptOrder(orderId));
   };
 
-  // --- Thợ bắt đầu thực hiện đơn ---
-  const startOrder = (orderId) => {
-    setOrders(prev => prev.map(ord => {
-      if (ord.id === orderId) {
-        return {
-          ...ord,
-          status: 'in_progress',
-          startedAt: new Date().toISOString()
-        };
-      }
-      return ord;
-    }));
-  };
-
-  // --- Thợ hoàn thành công việc (chờ khách xác nhận & thanh toán) ---
-  const completeOrder = (orderId, finalPrice) => {
-    setOrders(prev => prev.map(ord => {
-      if (ord.id === orderId) {
-        return {
-          ...ord,
-          status: 'completed',
-          finalPrice: finalPrice || ord.finalPrice || 250000,
-          completedAt: new Date().toISOString()
-        };
-      }
-      return ord;
-    }));
-  };
-
-  // --- Khách hàng xác nhận hoàn tất & Chấm điểm đánh giá ---
-  const confirmAndReviewOrder = (orderId, rating, comment) => {
-    let techIdToUpdate = null;
-
-    setOrders(prev => prev.map(ord => {
-      if (ord.id === orderId) {
-        techIdToUpdate = ord.technicianId;
-        return {
-          ...ord,
-          status: 'finished',
-          rating: rating,
-          reviewComment: comment
-        };
-      }
-      return ord;
-    }));
-
-    // Thêm vào danh sách reviews
-    const newRev = {
-      id: 'rev-' + Date.now(),
-      orderId: orderId,
-      customerName: 'Phan Quốc Huy',
-      technicianId: techIdToUpdate,
-      technicianName: 'Kỹ thuật viên',
-      rating: rating,
-      comment: comment,
-      createdAt: new Date().toISOString(),
-      status: 'visible'
-    };
-    setReviews(prev => [newRev, ...prev]);
-
-    // Cập nhật điểm uy tín thợ
-    if (techIdToUpdate) {
-      setTechnicians(prev => prev.map(t => {
-        if (t.id === techIdToUpdate) {
-          const newCount = t.reviewsCount + 1;
-          const newRating = Math.round(((t.rating * t.reviewsCount + rating) / newCount) * 100) / 100;
+  // --- Thợ từ chối / bỏ qua đơn đề xuất (tác động trực tiếp Tỷ lệ nhận việc w3) ---
+  const declineOrder = (orderId, techId) => {
+    setOrders((prev) =>
+      prev.map((ord) => {
+        if (ord.id !== orderId) return ord;
+        const declinedList = Array.from(
+          new Set([...(ord.declinedByTechIds || []), techId])
+        );
+        if (ord.technicianId === techId && ord.status === 'accepted') {
           return {
-            ...t,
-            rating: newRating,
-            reviewsCount: newCount,
-            completedJobs: t.completedJobs + 1
+            ...ord,
+            status: 'pending',
+            technicianId: null,
+            technicianName: null,
+            technicianPhone: null,
+            technicianAvatar: null,
+            acceptedAt: null,
+            declinedByTechIds: declinedList,
           };
         }
-        return t;
-      }));
+        return { ...ord, declinedByTechIds: declinedList };
+      })
+    );
+
+    if (techId) {
+      setTechnicians((prev) =>
+        prev.map((t) =>
+          t.id === techId
+            ? {
+                ...t,
+                acceptanceRate: Math.max(
+                  0,
+                  Math.round(((t.acceptanceRate ?? 100) - 2) * 10) / 10
+                ),
+              }
+            : t
+        )
+      );
     }
+
+    callBackend(() => backendApi.declineOrder(orderId));
   };
 
-  // --- Hủy đơn ---
-  const cancelOrder = (orderId) => {
-    setOrders(prev => prev.map(ord => ord.id === orderId ? { ...ord, status: 'cancelled' } : ord));
+  // --- Thợ bắt đầu thực hiện đơn (Tự động chuyển trạng thái thợ sang Đang bận) ---
+  const startOrder = (orderId) => {
+    let targetTechId = null;
+    setOrders((prev) =>
+      prev.map((ord) => {
+        if (ord.id === orderId) {
+          targetTechId = ord.technicianId;
+          return {
+            ...ord,
+            status: 'in_progress',
+            startedAt: new Date().toISOString(),
+          };
+        }
+        return ord;
+      })
+    );
+    if (targetTechId) {
+      setTechnicians((prev) =>
+        prev.map((t) =>
+          t.id === targetTechId ? { ...t, isAvailable: false } : t
+        )
+      );
+    }
+    callBackend(() => backendApi.startOrder(orderId));
+  };
+
+  // --- Thợ hoàn thành công việc (kèm giải trình nếu vượt giá & tự mở lại trạng thái Rảnh) ---
+  const completeOrder = (orderId, finalPrice, priceNote = '') => {
+    const targetOrder = orders.find((o) => o.id === orderId);
+    const techId = targetOrder?.technicianId;
+
+    setOrders((prev) =>
+      prev.map((ord) => {
+        if (ord.id === orderId) {
+          return {
+            ...ord,
+            status: 'completed',
+            finalPrice: finalPrice || ord.finalPrice || 250000,
+            priceNote: priceNote || '',
+            completedAt: new Date().toISOString(),
+          };
+        }
+        return ord;
+      })
+    );
+
+    if (techId) {
+      const otherActive = orders.some(
+        (o) => o.id !== orderId && o.technicianId === techId && o.status === 'in_progress'
+      );
+      if (!otherActive) {
+        setTechnicians((prev) =>
+          prev.map((t) => (t.id === techId ? { ...t, isAvailable: true } : t))
+        );
+      }
+    }
+
+    callBackend(() =>
+      backendApi.completeOrder(orderId, finalPrice || 250000, priceNote)
+    );
+  };
+
+  // --- Khách hàng xác nhận hoàn tất (Kích hoạt BH 30 ngày) & Tùy chọn chấm điểm đánh giá ---
+  const confirmAndReviewOrder = (orderId, rating, comment, skipReview = false) => {
+    let techIdToUpdate = null;
+    let custName = 'Khách hàng';
+    let techName = 'Kỹ thuật viên';
+
+    setOrders((prev) =>
+      prev.map((ord) => {
+        if (ord.id === orderId) {
+          techIdToUpdate = ord.technicianId;
+          custName = ord.customerName || custName;
+          techName = ord.technicianName || techName;
+          return {
+            ...ord,
+            status: 'finished',
+            warrantyCode: ord.warrantyCode || `RD-BH-${ord.orderNumber}`,
+            rating: skipReview ? ord.rating : rating,
+            reviewComment: skipReview ? ord.reviewComment : comment,
+          };
+        }
+        return ord;
+      })
+    );
+
+    if (!skipReview && rating) {
+      const newRev = {
+        id: 'rev-' + Date.now(),
+        orderId,
+        customerName: custName,
+        technicianId: techIdToUpdate,
+        technicianName: techName,
+        rating,
+        comment:
+          comment ||
+          'Kỹ thuật viên xử lý đúng kỹ thuật, đúng hẹn và dọn dẹp gọn gàng.',
+        createdAt: new Date().toISOString(),
+        status: 'visible',
+      };
+      setReviews((prev) => [newRev, ...prev]);
+    }
+
+    if (techIdToUpdate) {
+      setTechnicians((prev) =>
+        prev.map((t) => {
+          if (t.id === techIdToUpdate) {
+            if (skipReview || !rating) {
+              return { ...t, completedJobs: t.completedJobs + 1 };
+            }
+            const newCount = t.reviewsCount + 1;
+            const newRating =
+              Math.round(((t.rating * t.reviewsCount + rating) / newCount) * 100) /
+              100;
+            return {
+              ...t,
+              rating: newRating,
+              reviewsCount: newCount,
+              completedJobs: t.completedJobs + 1,
+            };
+          }
+          return t;
+        })
+      );
+    }
+
+    callBackend(async () => {
+      try {
+        await backendApi.confirmOrder(orderId);
+      } catch {
+        /* nếu đơn đã confirm trước đó (khách vào đánh giá bổ sung sau) */
+      }
+      if (!skipReview && rating) {
+        await backendApi.createReview({
+          order: orderId,
+          rating,
+          comment:
+            comment ||
+            'Kỹ thuật viên xử lý đúng kỹ thuật, đúng hẹn và dọn dẹp gọn gàng.',
+        });
+      }
+    });
+  };
+
+  // --- Hủy đơn kèm lý do bắt buộc ---
+  const cancelOrder = (orderId, cancelReason = '') => {
+    const cleanReason = cancelReason.trim();
+    const cancelledAt = new Date().toISOString();
+    setOrders((prev) =>
+      prev.map((ord) =>
+        ord.id === orderId
+          ? {
+              ...ord,
+              status: 'cancelled',
+              cancelReason: cleanReason,
+              cancelledAt,
+            }
+          : ord
+      )
+    );
+
+    if (cleanReason) {
+      setChats((prev) => ({
+        ...prev,
+        [orderId]: [
+          ...(prev[orderId] || []),
+          {
+            id: 'msg-' + Date.now(),
+            senderId: 'system',
+            senderName: 'Hệ thống RADIX',
+            text: `Khách hàng đã hủy đơn hàng. Lý do: ${cleanReason}`,
+            timestamp: new Date().toLocaleTimeString([], {
+              hour: '2-digit',
+              minute: '2-digit',
+            }),
+          },
+        ],
+      }));
+    }
+
+    callBackend(() => backendApi.cancelOrder(orderId, cleanReason));
   };
 
   // --- Bật / Tắt trạng thái rảnh của thợ ---
   const toggleTechnicianAvailability = (techId) => {
     setTechnicians(prev => prev.map(t => t.id === techId ? { ...t, isAvailable: !t.isAvailable } : t));
+    callBackend(() => backendApi.toggleAvailability());
   };
 
   // --- Gửi tin nhắn chat ---
@@ -268,16 +707,75 @@ export const AppProvider = ({ children }) => {
       ...prev,
       [orderId]: [...(prev[orderId] || []), newMsg]
     }));
+    callBackend(() => backendApi.sendMessage(orderId, text.trim()));
   };
 
-  // --- Quản trị viên duyệt hồ sơ thợ ---
-  const approveTechnician = (techId) => {
-    setTechnicians(prev => prev.map(t => t.id === techId ? { ...t, approvalStatus: 'approved', rejectionReason: '' } : t));
+  // --- Tải lịch sử tin nhắn từ Backend cho đơn hàng ---
+  const loadOrderMessages = async (orderId) => {
+    if (!isBackendOnline || !localStorage.getItem('radix_access_token')) return;
+    try {
+      const apiMsgs = await backendApi.getMessages(orderId);
+      if (Array.isArray(apiMsgs)) {
+        const mapped = apiMsgs.map((m) => ({
+          id: m.id,
+          senderId: m.is_system ? 'system' : m.sender_id,
+          senderName: m.sender_name,
+          text: m.text,
+          timestamp: new Date(m.created_at).toLocaleTimeString([], {
+            hour: '2-digit',
+            minute: '2-digit',
+          }),
+        }));
+        setChats((prev) => ({ ...prev, [orderId]: mapped }));
+      }
+    } catch {
+      /* giữ nguyên local chat nếu đơn là mock */
+    }
+  };
+
+  // --- Quản trị viên duyệt hồ sơ thợ (hỗ trợ cấp xác nhận đối chiếu tại trạm nếu thợ mới đăng ký) ---
+  const approveTechnician = (techId, customCertificates = null) => {
+    let certsToPersist = null;
+    setTechnicians((prev) =>
+      prev.map((t) => {
+        if (t.id !== techId) return t;
+        const baseList =
+          Array.isArray(customCertificates) && customCertificates.length > 0
+            ? customCertificates
+            : t.certificates;
+        const verifiedCerts = normalizeCertificatesList(baseList).map((c) => ({
+          ...c,
+          verified: true,
+        }));
+        certsToPersist = verifiedCerts;
+        return {
+          ...t,
+          approvalStatus: 'approved',
+          rejectionReason: '',
+          certificates: verifiedCerts,
+        };
+      })
+    );
+    callBackend(() => backendApi.approveTechnician(techId, certsToPersist));
+  };
+
+  // --- Quản trị viên tích xác minh từng giấy tờ / chứng chỉ lẻ ---
+  const toggleVerifyTechnicianCert = (techId, certId) => {
+    setTechnicians((prev) =>
+      prev.map((t) => {
+        if (t.id !== techId) return t;
+        const nextCerts = normalizeCertificatesList(t.certificates).map((c) =>
+          c.id === certId ? { ...c, verified: !c.verified } : c
+        );
+        return { ...t, certificates: nextCerts };
+      })
+    );
   };
 
   // --- Quản trị viên từ chối hồ sơ thợ (có lý do) ---
   const rejectTechnician = (techId, reason) => {
     setTechnicians(prev => prev.map(t => t.id === techId ? { ...t, approvalStatus: 'rejected', rejectionReason: reason } : t));
+    callBackend(() => backendApi.rejectTechnician(techId, reason));
   };
 
   // --- Quản trị viên cấu hình trọng số thuật toán Matching ---
@@ -286,6 +784,7 @@ export const AppProvider = ({ children }) => {
       ...prev,
       [categoryCode]: newWeights
     }));
+    callBackend(() => backendApi.updateWeights(categoryCode, newWeights));
   };
 
   // --- Quản trị viên Khóa / Mở khóa người dùng ---
@@ -296,33 +795,182 @@ export const AppProvider = ({ children }) => {
       }
       return u;
     }));
+    callBackend(() => backendApi.toggleUserActive(userId));
   };
 
   // --- Quản trị viên CRUD Danh mục dịch vụ ---
   const addCategory = (newCat) => {
     setCategories(prev => [...prev, { ...newCat, id: 'cat-' + Date.now() }]);
+    callBackend(() =>
+      backendApi.createCategory({
+        code: newCat.code,
+        name: newCat.name,
+        icon: newCat.icon,
+        description: newCat.shortDesc,
+        min_price: newCat.minPrice,
+        max_price: newCat.maxPrice,
+        unit: newCat.unit,
+        popular_services: newCat.popularServices,
+      })
+    );
   };
 
   const updateCategory = (catId, updatedData) => {
+    const existing = categories.find(c => c.id === catId);
     setCategories(prev => prev.map(c => c.id === catId ? { ...c, ...updatedData } : c));
+    if (existing?.code) {
+      callBackend(() =>
+        backendApi.updateCategory(existing.code, {
+          name: updatedData.name,
+          description: updatedData.shortDesc,
+          min_price: updatedData.minPrice,
+          max_price: updatedData.maxPrice,
+          unit: updatedData.unit,
+          popular_services: updatedData.popularServices,
+        })
+      );
+    }
   };
 
   const deleteCategory = (catId) => {
+    const existing = categories.find(c => c.id === catId);
     setCategories(prev => prev.filter(c => c.id !== catId));
+    if (existing?.code) {
+      callBackend(() => backendApi.deleteCategory(existing.code));
+    }
   };
 
   // --- Quản trị viên giải quyết khiếu nại tranh chấp ---
   const resolveDispute = (disputeId, resolutionNote) => {
     setDisputes(prev => prev.map(d => d.id === disputeId ? { ...d, status: 'resolved', resolutionNote } : d));
+    callBackend(() => backendApi.resolveDispute(disputeId, resolutionNote));
+  };
+
+  // --- Khách hàng gửi khiếu nại / báo cáo sự cố đơn hàng ---
+  const createDispute = ({
+    orderId,
+    orderNumber,
+    customerName,
+    technicianName,
+    categoryName,
+    issueType,
+    description,
+  }) => {
+    const newCode = `DSP-${String(disputes.length + 1).padStart(3, '0')}`;
+    const newDispute = {
+      id: newCode,
+      orderId: orderNumber || orderId,
+      customerName: customerName || 'Khách hàng',
+      technicianName: technicianName || 'Kỹ thuật viên',
+      categoryName: categoryName || 'Dịch vụ sửa chữa',
+      issueType,
+      description,
+      status: 'in_review',
+      resolutionNote: '',
+      createdAt: new Date().toISOString(),
+    };
+    setDisputes((prev) => [newDispute, ...prev]);
+
+    callBackend(() =>
+      backendApi.createDispute({
+        order: orderId,
+        issue_type: issueType,
+        description,
+      })
+    );
+    return newDispute;
+  };
+
+  // --- Kỹ thuật viên đăng ký / cập nhật hồ sơ chuyên môn ---
+  const upsertWorkerProfile = (profileData) => {
+    const coords = resolveDaNangCoords(profileData.address);
+    setTechnicians((prev) => {
+      const idx = prev.findIndex(
+        (t) =>
+          t.id === profileData.id ||
+          (profileData.userId && t.userId === profileData.userId)
+      );
+      if (idx >= 0) {
+        const existing = prev[idx];
+        const nextStatus =
+          existing.approvalStatus === 'rejected'
+            ? 'pending'
+            : profileData.approvalStatus || existing.approvalStatus;
+        const updated = {
+          ...existing,
+          ...profileData,
+          lat: coords.lat,
+          lng: coords.lng,
+          approvalStatus: nextStatus,
+          rejectionReason:
+            nextStatus === 'pending' ? '' : existing.rejectionReason,
+        };
+        const copy = [...prev];
+        copy[idx] = updated;
+        return copy;
+      }
+
+      const created = {
+        id: profileData.id || profileData.userId || 'tech-' + Date.now(),
+        userId: profileData.userId || 'usr-tech-' + Date.now(),
+        fullName: profileData.fullName || 'Kỹ thuật viên mới',
+        specialty: profileData.specialty || 'Kỹ thuật viên sửa chữa dân dụng',
+        categoryCodes: profileData.categoryCodes || ['electric'],
+        experienceYears: Number(profileData.experienceYears) || 1,
+        phone: profileData.phone || '0905 123 456',
+        address: profileData.address || 'Quận Hải Châu, TP. Đà Nẵng',
+        lat: coords.lat,
+        lng: coords.lng,
+        distanceKm: 1.5,
+        rating: 5.0,
+        reviewsCount: 0,
+        acceptanceRate: 100,
+        isAvailable: true,
+        approvalStatus: profileData.approvalStatus || 'pending',
+        rejectionReason: '',
+        completedJobs: 0,
+        estimatedEarnings: 0,
+        avatar:
+          profileData.avatar ||
+          'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=300&q=80',
+        certificates: profileData.certificates || [],
+        operatingAreas: profileData.operatingAreas || ['Hải Châu'],
+      };
+      return [created, ...prev];
+    });
+
+    callBackend(() =>
+      backendApi.updateWorkerProfile({
+        specialty: profileData.specialty,
+        category_codes: profileData.categoryCodes,
+        experience_years: Number(profileData.experienceYears) || 1,
+        address: profileData.address,
+        latitude: coords.lat,
+        longitude: coords.lng,
+        operating_areas: profileData.operatingAreas,
+        certificates: profileData.certificates,
+      })
+    );
+  };
+
+  // --- Đồng bộ tài khoản mới đăng ký vào danh sách User của Admin ---
+  const registerUserInAdminList = (userObj) => {
+    if (!userObj?.email) return;
+    setUsersList((prev) => {
+      if (prev.some((u) => u.email === userObj.email)) return prev;
+      return [{ ...userObj, status: 'active' }, ...prev];
+    });
   };
 
   // --- Quản trị viên Ẩn / Mở đánh giá ---
   const toggleReviewVisibility = (reviewId) => {
     setReviews(prev => prev.map(r => r.id === reviewId ? { ...r, status: r.status === 'visible' ? 'hidden' : 'visible' } : r));
+    callBackend(() => backendApi.moderateReview(reviewId));
   };
 
   const deleteReview = (reviewId) => {
     setReviews(prev => prev.filter(r => r.id !== reviewId));
+    callBackend(() => backendApi.deleteReview(reviewId));
   };
 
   // --- Lưu / Bỏ lưu thợ yêu thích ---
@@ -330,12 +978,15 @@ export const AppProvider = ({ children }) => {
     setFavoriteTechIds(prev =>
       prev.includes(techId) ? prev.filter(id => id !== techId) : [...prev, techId]
     );
+    callBackend(() => backendApi.toggleFavorite(techId));
   };
 
   const isFavoriteTech = (techId) => favoriteTechIds.includes(techId);
 
   return (
     <AppContext.Provider value={{
+      isBackendOnline,
+      refreshBackendData,
       categories,
       technicians,
       orders,
@@ -346,14 +997,18 @@ export const AppProvider = ({ children }) => {
       usersList,
       favoriteTechIds,
       createOrder,
+      autoDispatchOrder,
       acceptOrder,
+      declineOrder,
       startOrder,
       completeOrder,
       confirmAndReviewOrder,
       cancelOrder,
       toggleTechnicianAvailability,
       sendMessage,
+      loadOrderMessages,
       approveTechnician,
+      toggleVerifyTechnicianCert,
       rejectTechnician,
       updateAlgorithmWeights,
       toggleUserStatus,
@@ -361,6 +1016,9 @@ export const AppProvider = ({ children }) => {
       updateCategory,
       deleteCategory,
       resolveDispute,
+      createDispute,
+      upsertWorkerProfile,
+      registerUserInAdminList,
       toggleReviewVisibility,
       deleteReview,
       toggleFavoriteTech,

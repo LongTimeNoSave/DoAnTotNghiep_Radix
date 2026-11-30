@@ -1,4 +1,4 @@
-import { Star } from 'lucide-react';
+﻿import { Star } from 'lucide-react';
 
 export const RatingStars = ({ rating = 5, totalStars = 5, size = 'sm', interactive = false, onRatingChange }) => {
   const sizeMap = {
@@ -28,14 +28,14 @@ export const RatingStars = ({ rating = 5, totalStars = 5, size = 'sm', interacti
               className={`${currentSize} ${
                 isFilled
                   ? 'fill-amber-400 text-amber-400'
-                  : 'fill-zinc-100 text-zinc-300'
+                  : 'fill-slate-100 text-slate-300'
               }`}
             />
           </button>
         );
       })}
       {rating > 0 && !interactive && (
-        <span className="text-xs font-semibold text-zinc-700 ml-1 font-mono">
+        <span className="text-xs font-semibold text-slate-700 ml-1 font-mono">
           {Number(rating).toFixed(1)}
         </span>
       )}

@@ -2,6 +2,8 @@ import { Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { AppProvider } from './context/AppContext';
 import { MainLayout } from './components/layout/MainLayout';
+import { AdminLayout } from './components/layout/AdminLayout';
+import { ProtectedRoute } from './components/common/ProtectedRoute';
 
 // Public & Auth
 import { LandingPage } from './modules/public/LandingPage';
@@ -32,32 +34,49 @@ function App() {
       <AppProvider>
         <Routes>
           <Route element={<MainLayout />}>
-            {/* Nhóm trang Chung & Xác thực (Public & Auth) */}
+            {/* Nhóm trang Công khai (Khách vãng lai được phép tra cứu giá & danh bạ thợ) */}
             <Route path="/" element={<LandingPage />} />
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register" element={<RegisterPage />} />
-            <Route path="/profile" element={<ProfilePage />} />
-
-            {/* Phân hệ Khách hàng */}
             <Route path="/matching" element={<RequestMatching />} />
             <Route path="/technicians" element={<TechniciansDirectory />} />
-            <Route path="/favorites" element={<FavoriteWorkers />} />
-            <Route path="/my-orders" element={<ClientOrders />} />
+
+            {/* Nhóm trang Yêu cầu Đăng nhập */}
+            <Route element={<ProtectedRoute />}>
+              <Route path="/profile" element={<ProfilePage />} />
+            </Route>
+
+            {/* Phân hệ Khách hàng (Đã xác thực) */}
+            <Route element={<ProtectedRoute allowedRoles={['customer', 'admin']} />}>
+              <Route path="/favorites" element={<FavoriteWorkers />} />
+              <Route path="/my-orders" element={<ClientOrders />} />
+            </Route>
 
             {/* Phân hệ Thợ sửa chữa */}
-            <Route path="/worker/dashboard" element={<WorkerDashboard />} />
-            <Route path="/worker/profile" element={<WorkerProfileReg />} />
-
-            {/* Phân hệ Quản trị viên */}
-            <Route path="/admin" element={<Navigate to="/admin/dashboard" replace />} />
-            <Route path="/admin/dashboard" element={<AdminDashboard />} />
-            <Route path="/admin/approvals" element={<WorkerApprovals />} />
-            <Route path="/admin/users-services" element={<UserCategoryMgmt />} />
-            <Route path="/admin/algorithm" element={<AlgorithmConfig />} />
-            <Route path="/admin/disputes" element={<DisputeReviewMgmt />} />
+            <Route element={<ProtectedRoute allowedRoles={['technician']} />}>
+              <Route path="/worker/dashboard" element={<WorkerDashboard />} />
+              <Route path="/worker/profile" element={<WorkerProfileReg />} />
+            </Route>
 
             {/* Fallback route */}
             <Route path="*" element={<Navigate to="/" replace />} />
+          </Route>
+
+          {/* Phân hệ Quản trị viên — Dedicated SaaS Admin Shell */}
+          <Route
+            path="/admin"
+            element={
+              <ProtectedRoute allowedRoles={['admin']}>
+                <AdminLayout />
+              </ProtectedRoute>
+            }
+          >
+            <Route index element={<Navigate to="/admin/dashboard" replace />} />
+            <Route path="dashboard" element={<AdminDashboard />} />
+            <Route path="approvals" element={<WorkerApprovals />} />
+            <Route path="users-services" element={<UserCategoryMgmt />} />
+            <Route path="algorithm" element={<AlgorithmConfig />} />
+            <Route path="disputes" element={<DisputeReviewMgmt />} />
           </Route>
         </Routes>
       </AppProvider>

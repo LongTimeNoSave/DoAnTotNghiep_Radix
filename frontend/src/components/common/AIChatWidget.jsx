@@ -53,7 +53,7 @@ const generateBotReply = (userText, categories, technicians) => {
       : '200.000 đ – 850.000 đ / máy';
     return {
       text: `Dịch vụ **${cat?.name || 'Điện lạnh & Điều hòa'}** có khoảng giá tham khảo niêm yết là **${priceText}**.\n\n• Vệ sinh bảo dưỡng điều hòa, nạp gas R32/R410A, xử lý chảy nước.\n• Hiện có **${avail} kỹ thuật viên** điện lạnh đang sẵn sàng nhận việc gần bạn.`,
-      action: { label: 'Tìm thợ Điều hòa ngay', to: '/matching?category=hvac' }
+      action: { label: 'Tìm thợ Điều hòa ngay', to: '/matching?cat=hvac' }
     };
   }
 
@@ -66,7 +66,7 @@ const generateBotReply = (userText, categories, technicians) => {
       : '150.000 đ – 450.000 đ / lần sửa';
     return {
       text: `Hiện có **${avail} thợ điện dân dụng** đang bật trạng thái rảnh và sẵn sàng có mặt trong 15–30 phút!\n\n• Khoảng giá tham khảo: **${priceText}**.\n• Hỗ trợ xử lý chập cháy aptomat, thay ổ cắm, lắp đặt thiết bị điện an toàn.`,
-      action: { label: 'Tìm thợ Điện gần tôi', to: '/matching?category=electric' }
+      action: { label: 'Tìm thợ Điện gần tôi', to: '/matching?cat=electric' }
     };
   }
 
@@ -79,7 +79,7 @@ const generateBotReply = (userText, categories, technicians) => {
       : '180.000 đ – 600.000 đ / lần sửa';
     return {
       text: `Dịch vụ **${cat?.name || 'Sửa ống nước & Bơm'}** có giá niêm yết tham khảo **${priceText}**.\n\n• Hiện có **${avail} thợ chuyên ngành** sẵn sàng dò rỉ nước ngầm, thông tắc và sửa máy bơm tăng áp.`,
-      action: { label: 'Đặt thợ Nước ngay', to: '/matching?category=plumbing' }
+      action: { label: 'Đặt thợ Nước ngay', to: '/matching?cat=plumbing' }
     };
   }
 
@@ -91,7 +91,7 @@ const generateBotReply = (userText, categories, technicians) => {
       : '160.000 đ – 550.000 đ / thiết bị';
     return {
       text: `Dịch vụ **${cat?.name || 'Thiết bị gia dụng lớn'}** có khoảng giá tham khảo **${priceText}** (sửa máy giặt, bếp từ, bình nóng lạnh, máy lọc nước).`,
-      action: { label: 'Đặt thợ Gia dụng', to: '/matching?category=appliances' }
+      action: { label: 'Đặt thợ Gia dụng', to: '/matching?cat=appliances' }
     };
   }
 
@@ -103,7 +103,7 @@ const generateBotReply = (userText, categories, technicians) => {
       : '120.000 đ – 500.000 đ / bộ cửa';
     return {
       text: `Dịch vụ **${cat?.name || 'Khóa cửa & Bản lề kính'}** hỗ trợ cứu hộ 24/7 với khoảng giá tham khảo **${priceText}**. Thuật toán ưu tiên cao nhất thợ ở gần bạn nhất!`,
-      action: { label: 'Gọi thợ Khóa khẩn cấp', to: '/matching?category=locksmith' }
+      action: { label: 'Gọi thợ Khóa khẩn cấp', to: '/matching?cat=locksmith' }
     };
   }
 
@@ -115,7 +115,7 @@ const generateBotReply = (userText, categories, technicians) => {
       : '250.000 đ – 1.200.000 đ / m²';
     return {
       text: `Dịch vụ **${cat?.name || 'Chống thấm dột & Nứt trần'}** miễn phí khảo sát 100%, đơn giá tham khảo **${priceText}**.`,
-      action: { label: 'Đặt lịch khảo sát ngay', to: '/matching?category=waterproofing' }
+      action: { label: 'Đặt lịch khảo sát ngay', to: '/matching?cat=waterproofing' }
     };
   }
 
@@ -253,7 +253,7 @@ export const AIChatWidget = () => {
     });
   };
 
-  // Nút bong bóng nổi khi đóng
+  // Nút bong bóng nổi khi đóng (Stitch Teal #0D9488 + Cobalt)
   if (!isOpen) {
     return (
       <div className="fixed bottom-5 right-5 z-50 flex items-center gap-3">
@@ -263,16 +263,25 @@ export const AIChatWidget = () => {
             setIsOpen(true);
             setIsMinimized(false);
           }}
+          className="hidden sm:flex items-center gap-2 bg-white hover:bg-teal-50 text-slate-800 border border-slate-200 shadow-lg rounded-full px-3.5 py-2 text-xs font-semibold transition-all hover:-translate-y-0.5"
+        >
+          <span className="w-2 h-2 rounded-full bg-teal-500 animate-pulse"></span>
+          <span>Cần báo giá nhanh? Hỏi AI ngay</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setIsOpen(true);
+            setIsMinimized(false);
+          }}
           aria-label="Mở Trợ lý AI RADIX"
-          className="group relative w-14 h-14 rounded-full bg-blue-600 hover:bg-blue-700 text-white shadow-lg shadow-blue-600/30 flex items-center justify-center transition-all hover:scale-105 active:scale-95"
+          className="group relative w-14 h-14 rounded-full bg-teal-600 hover:bg-teal-700 text-white shadow-lg shadow-teal-600/30 ring-4 ring-teal-500/15 flex items-center justify-center transition-all hover:-translate-y-0.5 active:scale-95"
         >
           <Bot className="w-7 h-7" />
           <span className="absolute -top-0.5 -right-0.5 flex h-3.5 w-3.5">
             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
             <span className="relative inline-flex rounded-full h-3.5 w-3.5 bg-emerald-500 border-2 border-white"></span>
-          </span>
-          <span className="pointer-events-none absolute right-16 bg-zinc-900 text-white text-xs font-medium px-3 py-1.5 rounded-lg shadow-md whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity hidden sm:block">
-            Hỏi Trợ lý AI RADIX
           </span>
         </button>
       </div>
@@ -283,7 +292,7 @@ export const AIChatWidget = () => {
   if (isMinimized) {
     return (
       <div className="fixed bottom-5 right-5 z-50">
-        <div className="bg-blue-600 text-white rounded-full shadow-lg shadow-blue-600/25 pl-4 pr-2 py-2 flex items-center gap-3 border border-blue-500">
+        <div className="bg-teal-700 text-white rounded-full shadow-lg shadow-teal-700/25 pl-4 pr-2 py-2 flex items-center gap-3 border border-teal-600">
           <button
             type="button"
             onClick={() => setIsMinimized(false)}
@@ -297,7 +306,7 @@ export const AIChatWidget = () => {
             type="button"
             onClick={() => setIsOpen(false)}
             aria-label="Đóng khung chat AI"
-            className="p-1 rounded-full hover:bg-blue-700 transition-colors"
+            className="p-1 rounded-full hover:bg-teal-800 transition-colors"
           >
             <X className="w-4 h-4" />
           </button>
@@ -308,9 +317,9 @@ export const AIChatWidget = () => {
 
   // Khung Chat đầy đủ
   return (
-    <div className="fixed bottom-5 right-5 z-50 w-[370px] max-w-[calc(100vw-2rem)] h-[540px] max-h-[calc(100vh-3rem)] bg-white rounded-2xl shadow-2xl border border-zinc-200 flex flex-col overflow-hidden">
+    <div className="fixed bottom-5 right-5 z-50 w-[370px] max-w-[calc(100vw-2rem)] h-[540px] max-h-[calc(100vh-3rem)] bg-white rounded-2xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden">
       {/* Header */}
-      <div className="bg-blue-600 text-white px-4 py-3.5 flex items-center justify-between flex-shrink-0">
+      <div className="bg-gradient-to-r from-blue-700 to-teal-600 text-white px-4 py-3.5 flex items-center justify-between flex-shrink-0">
         <div className="flex items-center gap-2.5">
           <div className="w-9 h-9 rounded-xl bg-white/15 border border-white/20 flex items-center justify-center">
             <Bot className="w-5 h-5" />
@@ -362,7 +371,7 @@ export const AIChatWidget = () => {
       </div>
 
       {/* Message List */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-3.5 bg-zinc-50">
+      <div className="flex-1 overflow-y-auto p-4 space-y-3.5 bg-slate-50">
         {messages.map((msg) => {
           const isUser = msg.sender === 'user';
           return (
@@ -374,7 +383,7 @@ export const AIChatWidget = () => {
                 className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed shadow-sm ${
                   isUser
                     ? 'bg-blue-600 text-white rounded-br-sm'
-                    : 'bg-white text-zinc-800 border border-zinc-200 rounded-bl-sm'
+                    : 'bg-white text-slate-800 border border-slate-200 rounded-bl-sm'
                 }`}
               >
                 <div className="space-y-1">{renderFormattedText(msg.text)}</div>
@@ -390,7 +399,7 @@ export const AIChatWidget = () => {
                   </button>
                 )}
               </div>
-              <span className="text-[10px] text-zinc-400 mt-1 px-1">
+              <span className="text-[10px] text-slate-400 mt-1 px-1">
                 {msg.timestamp}
               </span>
             </div>
@@ -400,10 +409,10 @@ export const AIChatWidget = () => {
         {/* Typing indicator */}
         {isTyping && (
           <div className="flex items-start">
-            <div className="bg-white border border-zinc-200 rounded-2xl rounded-bl-sm px-4 py-3 shadow-sm flex items-center gap-1.5">
-              <span className="w-1.5 h-1.5 rounded-full bg-zinc-400 animate-bounce [animation-delay:0ms]"></span>
-              <span className="w-1.5 h-1.5 rounded-full bg-zinc-400 animate-bounce [animation-delay:150ms]"></span>
-              <span className="w-1.5 h-1.5 rounded-full bg-zinc-400 animate-bounce [animation-delay:300ms]"></span>
+            <div className="bg-white border border-slate-200 rounded-2xl rounded-bl-sm px-4 py-3 shadow-sm flex items-center gap-1.5">
+              <span className="w-1.5 h-1.5 rounded-full bg-slate-400 animate-bounce [animation-delay:0ms]"></span>
+              <span className="w-1.5 h-1.5 rounded-full bg-slate-400 animate-bounce [animation-delay:150ms]"></span>
+              <span className="w-1.5 h-1.5 rounded-full bg-slate-400 animate-bounce [animation-delay:300ms]"></span>
             </div>
           </div>
         )}
@@ -412,14 +421,14 @@ export const AIChatWidget = () => {
       </div>
 
       {/* Quick Replies */}
-      <div className="px-3 py-2 bg-white border-t border-zinc-100 flex items-center gap-1.5 overflow-x-auto flex-shrink-0">
+      <div className="px-3 py-2 bg-white border-t border-slate-100 flex items-center gap-1.5 overflow-x-auto flex-shrink-0">
         {QUICK_REPLIES.map((qr) => (
           <button
             key={qr}
             type="button"
             disabled={isTyping}
             onClick={() => sendUserQuery(qr)}
-            className="px-2.5 py-1 rounded-full bg-zinc-100 hover:bg-blue-50 hover:text-blue-700 hover:border-blue-200 border border-zinc-200 text-zinc-700 text-[11px] font-medium whitespace-nowrap transition-colors disabled:opacity-50"
+            className="px-2.5 py-1 rounded-full bg-slate-100 hover:bg-blue-50 hover:text-blue-700 hover:border-blue-200 border border-slate-200 text-slate-700 text-[11px] font-medium whitespace-nowrap transition-colors disabled:opacity-50"
           >
             {qr}
           </button>
@@ -429,20 +438,20 @@ export const AIChatWidget = () => {
       {/* Input Form */}
       <form
         onSubmit={handleSubmit}
-        className="p-3 bg-white border-t border-zinc-200 flex items-center gap-2 flex-shrink-0"
+        className="p-3 bg-white border-t border-slate-200 flex items-center gap-2 flex-shrink-0"
       >
         <input
           type="text"
           value={inputValue}
           onChange={(e) => setInputValue(e.target.value)}
           placeholder="Nhập câu hỏi (giá sửa, tìm thợ...)"
-          className="flex-1 px-3.5 py-2 rounded-xl bg-zinc-100 border border-transparent focus:bg-white focus:border-blue-500 focus:outline-none text-xs text-zinc-900 placeholder:text-zinc-400"
+          className="flex-1 px-3.5 py-2 rounded-xl bg-slate-100 border border-transparent focus:bg-white focus:border-blue-500 focus:outline-none text-xs text-slate-900 placeholder:text-slate-400"
         />
         <button
           type="submit"
           disabled={!inputValue.trim() || isTyping}
           aria-label="Gửi tin nhắn"
-          className="w-9 h-9 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:bg-zinc-200 disabled:text-zinc-400 text-white flex items-center justify-center transition-colors flex-shrink-0"
+          className="w-9 h-9 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:bg-slate-200 disabled:text-slate-400 text-white flex items-center justify-center transition-colors flex-shrink-0"
         >
           <Send className="w-4 h-4" />
         </button>

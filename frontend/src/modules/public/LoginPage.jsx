@@ -1,12 +1,15 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { Modal } from '../../components/common/Modal';
+import { RadixLogo } from '../../components/common/RadixLogo';
 import { Wrench, User, Shield, Lock, Eye, EyeOff, AlertCircle, CheckCircle } from 'lucide-react';
 
 export const LoginPage = () => {
   const { login } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const redirectParam = searchParams.get('redirect');
 
   const [username, setUsername] = useState('quochuy');
   const [password, setPassword] = useState('password123');
@@ -16,7 +19,7 @@ export const LoginPage = () => {
   const [forgotEmail, setForgotEmail] = useState('');
   const [forgotSubmitted, setForgotSubmitted] = useState(false);
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
 
@@ -25,9 +28,11 @@ export const LoginPage = () => {
       return;
     }
 
-    const res = login(username, password);
+    const res = await login(username, password);
     if (res.success) {
-      if (res.user.role === 'technician') {
+      if (redirectParam && redirectParam.startsWith('/')) {
+        navigate(redirectParam, { replace: true });
+      } else if (res.user.role === 'technician') {
         navigate('/worker/dashboard');
       } else if (res.user.role === 'admin') {
         navigate('/admin/dashboard');
@@ -35,7 +40,7 @@ export const LoginPage = () => {
         navigate('/matching');
       }
     } else {
-      setError('Tài khoản hoặc mật khẩu không chính xác.');
+      setError(res.error || 'Tài khoản hoặc mật khẩu không chính xác.');
     }
   };
 
@@ -65,25 +70,27 @@ export const LoginPage = () => {
   };
 
   return (
-    <div className="min-h-[calc(100vh-64px)] flex bg-zinc-50 text-zinc-900">
+    <div className="min-h-[calc(100vh-64px)] flex bg-slate-50 text-slate-900">
       {/* Cột trái: Form đăng nhập */}
-      <div className="w-full lg:w-1/2 flex items-center justify-center p-6 sm:p-12 lg:p-20 bg-white border-r border-zinc-200">
+      <div className="w-full lg:w-1/2 flex items-center justify-center p-6 sm:p-12 lg:p-20 bg-white border-r border-slate-200">
         <div className="w-full max-w-sm space-y-6">
           {/* Header */}
           <div>
-            <div className="flex items-center gap-2 mb-4">
-              <div className="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center text-white">
-                <Wrench className="w-4 h-4" />
-              </div>
-              <span className="text-xl font-black tracking-tight text-zinc-900">
-                RADIX <span className="text-xs font-bold text-blue-600 uppercase tracking-widest">Repair</span>
-              </span>
+            <div className="mb-4">
+              <RadixLogo size={36} showSubtitle={false} />
             </div>
-            <h1 className="text-2xl font-bold tracking-tight text-zinc-900">Đăng nhập tài khoản</h1>
-            <p className="text-sm text-zinc-500 mt-1">
-              Truy cập hệ thống điều phối thợ và theo dõi dịch vụ tại nhà.
+            <h1 className="text-2xl font-headline font-bold tracking-tight text-slate-900">Đăng nhập tài khoản</h1>
+            <p className="text-sm text-slate-500 mt-1">
+              Truy cập hệ thống điều phối thợ và theo dõi dịch vụ tại TP. Đà Nẵng.
             </p>
           </div>
+
+          {/* Redirect Notice when redirected from Guest action */}
+          {redirectParam && (
+            <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs leading-relaxed">
+              Vui lòng <strong>đăng nhập tài khoản</strong> để thực hiện gọi thợ, đặt lịch sửa chữa và kích hoạt bảo hành điện tử 30 ngày.
+            </div>
+          )}
 
           {/* Quick Demo Credentials Box */}
           <div className="p-3.5 bg-blue-50/70 border border-blue-200 rounded-xl space-y-2">
@@ -110,7 +117,7 @@ export const LoginPage = () => {
               <button
                 type="button"
                 onClick={() => handleFillDemo('admin')}
-                className="py-1.5 px-2 rounded-lg bg-white border border-blue-200 hover:border-blue-400 text-xs font-semibold text-indigo-700 transition-colors shadow-2xs flex items-center justify-center gap-1"
+                className="py-1.5 px-2 rounded-lg bg-white border border-blue-200 hover:border-blue-400 text-xs font-semibold text-blue-700 transition-colors shadow-2xs flex items-center justify-center gap-1"
               >
                 <Shield className="w-3 h-3" />
                 <span>Admin</span>
@@ -129,7 +136,7 @@ export const LoginPage = () => {
           {/* Form */}
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label className="block text-xs font-semibold text-zinc-700 uppercase tracking-wide mb-1.5" htmlFor="username">
+              <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wide mb-1.5" htmlFor="username">
                 Tên đăng nhập / Email
               </label>
               <input
@@ -139,13 +146,13 @@ export const LoginPage = () => {
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 placeholder="Ví dụ: quochuy hoặc email@gmail.com"
-                className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-50 border border-zinc-300 text-sm text-zinc-900 focus:bg-white focus:border-blue-600 outline-none transition-colors"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-300 text-sm text-slate-900 focus:bg-white focus:border-blue-600 outline-none transition-colors"
               />
             </div>
 
             <div>
               <div className="flex items-center justify-between mb-1.5">
-                <label className="block text-xs font-semibold text-zinc-700 uppercase tracking-wide" htmlFor="password">
+                <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wide" htmlFor="password">
                   Mật khẩu
                 </label>
                 <button
@@ -164,12 +171,12 @@ export const LoginPage = () => {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-50 border border-zinc-300 text-sm text-zinc-900 focus:bg-white focus:border-blue-600 outline-none transition-colors pr-10"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-300 text-sm text-slate-900 focus:bg-white focus:border-blue-600 outline-none transition-colors pr-10"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-3 text-zinc-400 hover:text-zinc-600"
+                  className="absolute right-3 top-3 text-slate-400 hover:text-slate-600"
                 >
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
@@ -186,8 +193,8 @@ export const LoginPage = () => {
           </form>
 
           {/* Bottom link */}
-          <div className="pt-4 border-t border-zinc-100 text-center">
-            <p className="text-xs text-zinc-600">
+          <div className="pt-4 border-t border-slate-100 text-center">
+            <p className="text-xs text-slate-600">
               Chưa có tài khoản?{' '}
               <Link to="/register" className="text-blue-600 hover:underline font-semibold">
                 Đăng ký tài khoản mới
@@ -198,22 +205,22 @@ export const LoginPage = () => {
       </div>
 
       {/* Cột phải: Quảng bá dịch vụ */}
-      <div className="hidden lg:flex lg:w-1/2 bg-zinc-900 items-end p-12 relative overflow-hidden">
+      <div className="hidden lg:flex lg:w-1/2 bg-slate-900 items-end p-12 relative overflow-hidden">
         <img
-          src="/banner.jpg"
-          alt="RADIX Repair Banner"
-          className="absolute inset-0 w-full h-full object-cover object-center opacity-60"
+          src="https://images.unsplash.com/photo-1621905251189-08b45d6a269e?auto=format&fit=crop&w=1200&q=80"
+          alt="Kỹ thuật viên sửa chữa tại nhà RADIX Đà Nẵng"
+          className="absolute inset-0 w-full h-full object-cover object-center opacity-55"
         />
-        <div className="absolute inset-0 bg-gradient-to-t from-zinc-950 via-zinc-950/40 to-transparent"></div>
+        <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/50 to-transparent"></div>
         <div className="relative z-10 max-w-md text-white space-y-3">
-          <span className="px-3 py-1 rounded-full bg-white/10 backdrop-blur-md text-xs font-semibold border border-white/15">
-            Dịch vụ sửa chữa kỹ thuật uy tín
+          <span className="px-3 py-1 rounded-full bg-teal-500/20 backdrop-blur-md text-teal-200 text-xs font-semibold border border-teal-400/30">
+            Nền tảng dịch vụ tại nhà Đà Nẵng
           </span>
-          <h2 className="text-2xl font-bold tracking-tight leading-snug">
-            Kết nối hơn 1.200 thợ cơ điện, nước và điện lạnh đã qua kiểm định
+          <h2 className="text-2xl font-headline font-bold tracking-tight leading-snug">
+            Kết nối đội ngũ thợ điện, nước và điện lạnh đã qua kiểm định tay nghề
           </h2>
-          <p className="text-sm text-zinc-300 leading-relaxed">
-            Hệ thống hỗ trợ quản lý quy trình khép kín: Đăng yêu cầu, thuật toán xếp hạng thợ gần nhất, trao đổi chat trực tiếp và nghiệm thu bảo hành điện tử 30 ngày.
+          <p className="text-sm text-slate-300 leading-relaxed">
+            Quy trình khép kín: Đăng yêu cầu, thuật toán xếp hạng thợ gần nhất, chat trực tiếp và nghiệm thu bảo hành điện tử 30 ngày.
           </p>
         </div>
       </div>
@@ -229,18 +236,18 @@ export const LoginPage = () => {
             <div className="w-12 h-12 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto">
               <CheckCircle className="w-6 h-6" />
             </div>
-            <h4 className="text-base font-bold text-zinc-900">Đã gửi liên kết khôi phục!</h4>
-            <p className="text-xs text-zinc-600 max-w-xs mx-auto">
+            <h4 className="text-base font-bold text-slate-900">Đã gửi liên kết khôi phục!</h4>
+            <p className="text-xs text-slate-600 max-w-xs mx-auto">
               Chúng tôi đã gửi hướng dẫn đặt lại mật khẩu đến email <strong>{forgotEmail}</strong>. Vui lòng kiểm tra hộp thư.
             </p>
           </div>
         ) : (
           <form onSubmit={handleForgotSubmit} className="space-y-4">
-            <p className="text-xs text-zinc-600">
+            <p className="text-xs text-slate-600">
               Nhập địa chỉ email bạn đã dùng để đăng ký. Hệ thống sẽ gửi mã xác nhận và liên kết đặt lại mật khẩu mới.
             </p>
             <div>
-              <label className="block text-xs font-semibold text-zinc-700 uppercase tracking-wide mb-1.5">
+              <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wide mb-1.5">
                 Địa chỉ email
               </label>
               <input
@@ -249,14 +256,14 @@ export const LoginPage = () => {
                 value={forgotEmail}
                 onChange={(e) => setForgotEmail(e.target.value)}
                 placeholder="email@example.com"
-                className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-50 border border-zinc-300 text-sm text-zinc-900 focus:bg-white focus:border-blue-600 outline-none transition-colors"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-300 text-sm text-slate-900 focus:bg-white focus:border-blue-600 outline-none transition-colors"
               />
             </div>
             <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
                 onClick={() => setIsForgotModalOpen(false)}
-                className="px-4 py-2 rounded-lg bg-zinc-100 hover:bg-zinc-200 text-zinc-700 text-xs font-semibold transition-colors"
+                className="px-4 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors"
               >
                 Hủy bỏ
               </button>

@@ -1,5 +1,7 @@
 import { useState, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useApp } from '../../context/AppContext';
+import { useAuth } from '../../context/AuthContext';
 import { DirectBookingModal } from '../../components/common/DirectBookingModal';
 import { TechnicianProfileModal } from '../../components/common/TechnicianProfileModal';
 import {
@@ -17,6 +19,16 @@ import {
 export const TechniciansDirectory = () => {
   const { technicians, categories, isFavoriteTech, toggleFavoriteTech } =
     useApp();
+  const { isAuthenticated, role } = useAuth();
+  const navigate = useNavigate();
+
+  const handleToggleFav = (techId) => {
+    if (!isAuthenticated || role === 'guest') {
+      navigate('/login?redirect=%2Ftechnicians');
+      return;
+    }
+    toggleFavoriteTech(techId);
+  };
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('all');
@@ -79,44 +91,44 @@ export const TechniciansDirectory = () => {
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-zinc-200 pb-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 pb-6">
         <div>
           <span className="text-xs font-semibold text-blue-600 uppercase tracking-wider flex items-center gap-1.5">
             <Users className="w-4 h-4" />
             <span>Tìm kiếm &amp; Đặt lịch trực tiếp</span>
           </span>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-zinc-900 tracking-tight mt-1">
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight mt-1">
             Danh bạ Kỹ thuật viên RADIX
           </h1>
-          <p className="text-sm text-zinc-500 mt-1">
+          <p className="text-sm text-slate-500 mt-1">
             Tìm nhanh thợ quen theo tên, chuyên môn hoặc khu vực để xem hồ sơ và đặt lịch trực tiếp.
           </p>
         </div>
 
-        <div className="text-xs font-semibold text-zinc-600 bg-white px-3.5 py-2 rounded-xl border border-zinc-200 self-start sm:self-auto">
+        <div className="text-xs font-semibold text-slate-600 bg-white px-3.5 py-2 rounded-xl border border-slate-200 self-start sm:self-auto">
           Hiển thị <strong className="text-blue-600">{filteredTechs.length}</strong> / {approvedTechs.length} thợ
         </div>
       </div>
 
       {/* Search & Filters Bar */}
-      <div className="bg-white p-4 sm:p-5 rounded-2xl border border-zinc-200 shadow-sm space-y-3">
+      <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-sm space-y-3">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
           {/* Search Input with Quick Clear */}
           <div className="md:col-span-5 relative">
-            <Search className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Nhập tên thợ (VD: Nguyễn Văn Tuấn, Thắng)..."
-              className="w-full pl-10 pr-9 py-2.5 rounded-xl border border-zinc-200 focus:outline-none focus:ring-2 focus:ring-blue-600 text-sm text-zinc-900"
+              className="w-full pl-10 pr-9 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-600 text-sm text-slate-900"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
                 aria-label="Xóa từ khóa tìm kiếm"
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-lg text-zinc-400 hover:text-zinc-700 hover:bg-zinc-100"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -128,7 +140,7 @@ export const TechniciansDirectory = () => {
             <select
               value={selectedCategory}
               onChange={(e) => setSelectedCategory(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 focus:outline-none focus:ring-2 focus:ring-blue-600 text-sm text-zinc-700 bg-white"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-600 text-sm text-slate-700 bg-white"
             >
               <option value="all">Tất cả chuyên môn</option>
               {categories.map((cat) => (
@@ -144,7 +156,7 @@ export const TechniciansDirectory = () => {
             <select
               value={selectedArea}
               onChange={(e) => setSelectedArea(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 focus:outline-none focus:ring-2 focus:ring-blue-600 text-sm text-zinc-700 bg-white"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-600 text-sm text-slate-700 bg-white"
             >
               <option value="all">Mọi khu vực</option>
               {allAreas.map((area) => (
@@ -157,7 +169,7 @@ export const TechniciansDirectory = () => {
 
           {/* Filter Only Available */}
           <div className="md:col-span-2 flex items-center">
-            <label className="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl border border-zinc-200 cursor-pointer hover:bg-zinc-50 text-xs font-semibold text-zinc-700 select-none">
+            <label className="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl border border-slate-200 cursor-pointer hover:bg-slate-50 text-xs font-semibold text-slate-700 select-none">
               <input
                 type="checkbox"
                 checked={onlyAvailable}
@@ -172,12 +184,12 @@ export const TechniciansDirectory = () => {
 
       {/* Results Grid */}
       {filteredTechs.length === 0 ? (
-        <div className="bg-white rounded-2xl border border-zinc-200 p-12 text-center space-y-3">
-          <Filter className="w-10 h-10 text-zinc-300 mx-auto" />
-          <h3 className="text-base font-bold text-zinc-900">
+        <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center space-y-3">
+          <Filter className="w-10 h-10 text-slate-300 mx-auto" />
+          <h3 className="text-base font-bold text-slate-900">
             Không tìm thấy kỹ thuật viên phù hợp
           </h3>
-          <p className="text-xs text-zinc-500">
+          <p className="text-xs text-slate-500">
             Thử thay đổi tên tìm kiếm hoặc xóa bộ lọc chuyên môn / khu vực.
           </p>
           <button
@@ -196,10 +208,10 @@ export const TechniciansDirectory = () => {
             return (
               <div
                 key={tech.id}
-                className="bg-white rounded-2xl border border-zinc-200 overflow-hidden hover:border-zinc-300 hover:shadow-sm transition-all flex flex-col justify-between"
+                className="bg-white rounded-2xl border border-slate-200 overflow-hidden hover:border-slate-300 hover:shadow-sm transition-all flex flex-col justify-between"
               >
                 <div>
-                  <div className="relative h-48 bg-zinc-100 overflow-hidden">
+                  <div className="relative h-48 bg-slate-100 overflow-hidden">
                     <img
                       src={tech.avatar}
                       alt={tech.fullName}
@@ -207,7 +219,7 @@ export const TechniciansDirectory = () => {
                     />
                     <div
                       className={`absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full text-white text-[10px] font-semibold flex items-center gap-1 shadow-sm ${
-                        tech.isAvailable ? 'bg-emerald-600' : 'bg-zinc-600'
+                        tech.isAvailable ? 'bg-emerald-600' : 'bg-slate-600'
                       }`}
                     >
                       <span className="w-1.5 h-1.5 rounded-full bg-white"></span>
@@ -216,14 +228,14 @@ export const TechniciansDirectory = () => {
 
                     <button
                       type="button"
-                      onClick={() => toggleFavoriteTech(tech.id)}
+                      onClick={() => handleToggleFav(tech.id)}
                       aria-label={
                         favorited ? 'Bỏ lưu thợ yêu thích' : 'Lưu thợ yêu thích'
                       }
                       className={`absolute top-2.5 right-2.5 w-8 h-8 rounded-full flex items-center justify-center shadow-sm transition-colors ${
                         favorited
                           ? 'bg-rose-500 text-white'
-                          : 'bg-white/90 text-zinc-600 hover:text-rose-500'
+                          : 'bg-white/90 text-slate-600 hover:text-rose-500'
                       }`}
                     >
                       <Heart
@@ -240,27 +252,27 @@ export const TechniciansDirectory = () => {
                   </div>
 
                   <div className="p-4 space-y-2">
-                    <h3 className="text-base font-bold text-zinc-900">
+                    <h3 className="text-base font-bold text-slate-900">
                       {tech.fullName}
                     </h3>
                     <p className="text-xs text-blue-600 font-medium line-clamp-1">
                       {tech.specialty}
                     </p>
 
-                    <div className="text-[11px] text-zinc-500 flex items-center gap-1">
-                      <MapPin className="w-3.5 h-3.5 text-zinc-400 flex-shrink-0" />
+                    <div className="text-[11px] text-slate-500 flex items-center gap-1">
+                      <MapPin className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
                       <span className="truncate">
                         {tech.operatingAreas?.join(', ')}
                       </span>
                     </div>
 
-                    <div className="pt-2 border-t border-zinc-100 flex items-center justify-between text-xs text-zinc-600">
+                    <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs text-slate-600">
                       <span>Kinh nghiệm:</span>
-                      <strong className="text-zinc-900 font-semibold">
+                      <strong className="text-slate-900 font-semibold">
                         {tech.experienceYears} năm
                       </strong>
                     </div>
-                    <div className="flex items-center justify-between text-xs text-zinc-600">
+                    <div className="flex items-center justify-between text-xs text-slate-600">
                       <span>Khoảng cách:</span>
                       <strong className="text-blue-600 font-mono">
                         {tech.distanceKm} km
@@ -273,7 +285,7 @@ export const TechniciansDirectory = () => {
                   <button
                     type="button"
                     onClick={() => setProfileTech(tech)}
-                    className="px-3 py-2 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-zinc-700 text-xs font-semibold flex items-center justify-center gap-1 transition-colors"
+                    className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold flex items-center justify-center gap-1 transition-colors"
                   >
                     <Eye className="w-3.5 h-3.5" />
                     <span>Hồ sơ</span>

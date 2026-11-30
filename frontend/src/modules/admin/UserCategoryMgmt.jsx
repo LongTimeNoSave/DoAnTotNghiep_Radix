@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useApp } from '../../context/AppContext';
 import { Modal } from '../../components/common/Modal';
 import {
@@ -27,7 +28,17 @@ export const UserCategoryMgmt = () => {
     deleteCategory
   } = useApp();
 
-  const [activeTab, setActiveTab] = useState('categories'); // 'users' | 'categories'
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [activeTab, setActiveTab] = useState(
+    searchParams.get('tab') === 'users' ? 'users' : 'categories'
+  ); // 'users' | 'categories'
+
+  useEffect(() => {
+    const t = searchParams.get('tab');
+    if (t === 'users' || t === 'categories') {
+      setActiveTab(t);
+    }
+  }, [searchParams]);
   const [userSearch, setUserSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState('all');
 
@@ -137,27 +148,30 @@ export const UserCategoryMgmt = () => {
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+    <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-zinc-200 pb-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 pb-6">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-zinc-900 tracking-tight">
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
             Quản trị Người dùng & Danh mục Dịch vụ
           </h1>
-          <p className="text-sm text-zinc-500 mt-1">
+          <p className="text-sm text-slate-500 mt-1">
             Quản lý tài khoản (Khách hàng & Thợ) và cấu hình bảng giá niêm yết theo danh mục
           </p>
         </div>
 
         {/* Tab switcher buttons */}
-        <div className="flex items-center gap-1.5 p-1 bg-zinc-100 rounded-xl">
+        <div className="flex items-center gap-1.5 p-1 bg-slate-100 rounded-xl">
           <button
             type="button"
-            onClick={() => setActiveTab('categories')}
+            onClick={() => {
+              setActiveTab('categories');
+              setSearchParams({ tab: 'categories' });
+            }}
             className={`px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
               activeTab === 'categories'
-                ? 'bg-white text-zinc-900 shadow-sm'
-                : 'text-zinc-600 hover:text-zinc-900'
+                ? 'bg-white text-slate-900 shadow-sm'
+                : 'text-slate-600 hover:text-slate-900'
             }`}
           >
             <Layers className="w-4 h-4 text-blue-600" />
@@ -165,14 +179,17 @@ export const UserCategoryMgmt = () => {
           </button>
           <button
             type="button"
-            onClick={() => setActiveTab('users')}
+            onClick={() => {
+              setActiveTab('users');
+              setSearchParams({ tab: 'users' });
+            }}
             className={`px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
               activeTab === 'users'
-                ? 'bg-white text-zinc-900 shadow-sm'
-                : 'text-zinc-600 hover:text-zinc-900'
+                ? 'bg-white text-slate-900 shadow-sm'
+                : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            <Users className="w-4 h-4 text-indigo-600" />
+            <Users className="w-4 h-4 text-blue-600" />
             <span>Tài khoản Người dùng ({usersList.length})</span>
           </button>
         </div>
@@ -191,8 +208,8 @@ export const UserCategoryMgmt = () => {
         <div className="space-y-6">
           <div className="flex items-center justify-between">
             <div>
-              <h2 className="text-lg font-bold text-zinc-900">Bảng giá niêm yết theo nhóm dịch vụ</h2>
-              <p className="text-xs text-zinc-500">
+              <h2 className="text-lg font-bold text-slate-900">Bảng giá niêm yết theo nhóm dịch vụ</h2>
+              <p className="text-xs text-slate-500">
                 Khoảng giá tham khảo sẽ được tự động hiển thị cho khách hàng khi đăng yêu cầu sửa chữa
               </p>
             </div>
@@ -210,7 +227,7 @@ export const UserCategoryMgmt = () => {
             {categories.map((cat) => (
               <div
                 key={cat.id}
-                className="bg-white rounded-2xl border border-zinc-200 shadow-sm p-5 flex flex-col justify-between hover:border-zinc-300 transition-all space-y-4"
+                className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 flex flex-col justify-between hover:border-slate-300 transition-all space-y-4"
               >
                 <div>
                   <div className="flex items-start justify-between gap-2">
@@ -221,7 +238,7 @@ export const UserCategoryMgmt = () => {
                       <button
                         type="button"
                         onClick={() => handleOpenEditCategory(cat)}
-                        className="p-1.5 text-zinc-400 hover:text-blue-600 hover:bg-zinc-100 rounded-lg transition-colors"
+                        className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-slate-100 rounded-lg transition-colors"
                         title="Chỉnh sửa"
                       >
                         <Edit2 className="w-4 h-4" />
@@ -229,7 +246,7 @@ export const UserCategoryMgmt = () => {
                       <button
                         type="button"
                         onClick={() => handleDeleteCategory(cat)}
-                        className="p-1.5 text-zinc-400 hover:text-red-600 hover:bg-zinc-100 rounded-lg transition-colors"
+                        className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-slate-100 rounded-lg transition-colors"
                         title="Xóa danh mục"
                       >
                         <Trash2 className="w-4 h-4" />
@@ -238,29 +255,29 @@ export const UserCategoryMgmt = () => {
                   </div>
 
                   <div className="mt-3">
-                    <h3 className="font-bold text-zinc-900 text-base">{cat.name}</h3>
-                    <span className="text-[11px] font-mono font-medium text-zinc-400 bg-zinc-100 px-2 py-0.5 rounded">
+                    <h3 className="font-bold text-slate-900 text-base">{cat.name}</h3>
+                    <span className="text-[11px] font-mono font-medium text-slate-400 bg-slate-100 px-2 py-0.5 rounded">
                       code: {cat.code}
                     </span>
-                    <p className="text-xs text-zinc-600 mt-2 line-clamp-2">{cat.shortDesc}</p>
+                    <p className="text-xs text-slate-600 mt-2 line-clamp-2">{cat.shortDesc}</p>
                   </div>
 
                   {/* Giá tham khảo */}
-                  <div className="mt-4 p-3 bg-zinc-50 rounded-xl border border-zinc-100">
-                    <span className="text-[11px] text-zinc-500 font-medium block">Khoảng giá tham khảo niêm yết:</span>
+                  <div className="mt-4 p-3 bg-slate-50 rounded-xl border border-slate-100">
+                    <span className="text-[11px] text-slate-500 font-medium block">Khoảng giá tham khảo niêm yết:</span>
                     <span className="text-sm font-extrabold text-blue-600">
                       {cat.minPrice.toLocaleString('vi-VN')} đ - {cat.maxPrice.toLocaleString('vi-VN')} đ
                     </span>
-                    <span className="text-xs text-zinc-400 ml-1">/ {cat.unit}</span>
+                    <span className="text-xs text-slate-400 ml-1">/ {cat.unit}</span>
                   </div>
 
                   {/* Dịch vụ phổ biến */}
                   {cat.popularServices && cat.popularServices.length > 0 && (
                     <div className="mt-3">
-                      <span className="text-[11px] font-semibold text-zinc-500 uppercase tracking-wider block mb-1">
+                      <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block mb-1">
                         Dịch vụ phổ biến:
                       </span>
-                      <ul className="text-xs text-zinc-600 space-y-1">
+                      <ul className="text-xs text-slate-600 space-y-1">
                         {cat.popularServices.slice(0, 3).map((svc, i) => (
                           <li key={i} className="line-clamp-1 flex items-center gap-1.5">
                             <span className="w-1.5 h-1.5 rounded-full bg-blue-500"></span>
@@ -279,17 +296,17 @@ export const UserCategoryMgmt = () => {
 
       {/* ================= TAB 2: USERS MANAGEMENT ================= */}
       {activeTab === 'users' && (
-        <div className="bg-white rounded-2xl border border-zinc-200 shadow-sm overflow-hidden space-y-4 p-6">
+        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden space-y-4 p-6">
           {/* Search & Filters */}
           <div className="flex flex-col sm:flex-row gap-4 items-center justify-between">
             <div className="relative w-full sm:w-80">
-              <Search className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 placeholder="Tìm user theo tên, email, SĐT..."
                 value={userSearch}
                 onChange={e => setUserSearch(e.target.value)}
-                className="w-full pl-10 pr-4 py-2 rounded-xl border border-zinc-200 focus:outline-none focus:ring-2 focus:ring-indigo-600 text-sm"
+                className="w-full pl-10 pr-4 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-600 text-sm"
               />
             </div>
 
@@ -305,8 +322,8 @@ export const UserCategoryMgmt = () => {
                   onClick={() => setRoleFilter(tab.id)}
                   className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
                     roleFilter === tab.id
-                      ? 'bg-indigo-600 text-white'
-                      : 'bg-zinc-100 text-zinc-600 hover:bg-zinc-200'
+                      ? 'bg-blue-600 text-white'
+                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                   }`}
                 >
                   {tab.label}
@@ -318,7 +335,7 @@ export const UserCategoryMgmt = () => {
           {/* Table */}
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
-              <thead className="bg-zinc-50 border-b border-zinc-200 text-xs font-semibold text-zinc-500 uppercase tracking-wider">
+              <thead className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-500 uppercase tracking-wider">
                 <tr>
                   <th className="py-3 px-4">Người dùng</th>
                   <th className="py-3 px-4">Vai trò</th>
@@ -327,19 +344,19 @@ export const UserCategoryMgmt = () => {
                   <th className="py-3 px-4 text-right">Thao tác</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-zinc-100">
+              <tbody className="divide-y divide-slate-100">
                 {filteredUsers.map((u) => (
-                  <tr key={u.id} className="hover:bg-zinc-50/70 transition-colors">
+                  <tr key={u.id} className="hover:bg-slate-50/70 transition-colors">
                     <td className="py-3.5 px-4">
                       <div className="flex items-center gap-3">
                         <img
                           src={u.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=100&q=80'}
                           alt={u.fullName}
-                          className="w-9 h-9 rounded-xl object-cover border border-zinc-200"
+                          className="w-9 h-9 rounded-xl object-cover border border-slate-200"
                         />
                         <div>
-                          <div className="font-bold text-zinc-900">{u.fullName}</div>
-                          <div className="text-xs text-zinc-500">{u.email}</div>
+                          <div className="font-bold text-slate-900">{u.fullName}</div>
+                          <div className="text-xs text-slate-500">{u.email}</div>
                         </div>
                       </div>
                     </td>
@@ -357,13 +374,13 @@ export const UserCategoryMgmt = () => {
                         </span>
                       )}
                       {u.role === 'admin' && (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700">
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-blue-50 text-blue-700">
                           <Shield className="w-3 h-3" />
                           Quản trị viên
                         </span>
                       )}
                     </td>
-                    <td className="py-3.5 px-4 text-xs font-medium text-zinc-600">
+                    <td className="py-3.5 px-4 text-xs font-medium text-slate-600">
                       {u.phone}
                     </td>
                     <td className="py-3.5 px-4">
@@ -419,46 +436,46 @@ export const UserCategoryMgmt = () => {
         >
           <form onSubmit={handleSaveCategory} className="space-y-4">
             <div>
-              <label className="block text-xs font-semibold text-zinc-700 mb-1">Tên danh mục dịch vụ</label>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Tên danh mục dịch vụ</label>
               <input
                 type="text"
                 required
                 value={catFormData.name}
                 onChange={e => setCatFormData({ ...catFormData, name: e.target.value })}
                 placeholder="VD: Sửa camera an ninh & Chuông hình"
-                className="w-full px-3.5 py-2 rounded-xl border border-zinc-300 focus:ring-2 focus:ring-blue-600 text-sm"
+                className="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 text-sm"
               />
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-zinc-700 mb-1">Mã code hệ thống</label>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Mã code hệ thống</label>
                 <input
                   type="text"
                   required
                   value={catFormData.code}
                   onChange={e => setCatFormData({ ...catFormData, code: e.target.value })}
                   placeholder="camera"
-                  className="w-full px-3.5 py-2 rounded-xl border border-zinc-300 focus:ring-2 focus:ring-blue-600 text-sm font-mono"
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 text-sm font-mono"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-zinc-700 mb-1">Đơn vị tính</label>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Đơn vị tính</label>
                 <input
                   type="text"
                   required
                   value={catFormData.unit}
                   onChange={e => setCatFormData({ ...catFormData, unit: e.target.value })}
                   placeholder="lần sửa, máy, thiết bị..."
-                  className="w-full px-3.5 py-2 rounded-xl border border-zinc-300 focus:ring-2 focus:ring-blue-600 text-sm"
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 text-sm"
                 />
               </div>
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-zinc-700 mb-1">Giá tham khảo tối thiểu (VNĐ)</label>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Giá tham khảo tối thiểu (VNĐ)</label>
                 <input
                   type="number"
                   min="50000"
@@ -466,12 +483,12 @@ export const UserCategoryMgmt = () => {
                   required
                   value={catFormData.minPrice}
                   onChange={e => setCatFormData({ ...catFormData, minPrice: Number(e.target.value) })}
-                  className="w-full px-3.5 py-2 rounded-xl border border-zinc-300 focus:ring-2 focus:ring-blue-600 text-sm"
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 text-sm"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-zinc-700 mb-1">Giá tham khảo tối đa (VNĐ)</label>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Giá tham khảo tối đa (VNĐ)</label>
                 <input
                   type="number"
                   min="100000"
@@ -479,25 +496,25 @@ export const UserCategoryMgmt = () => {
                   required
                   value={catFormData.maxPrice}
                   onChange={e => setCatFormData({ ...catFormData, maxPrice: Number(e.target.value) })}
-                  className="w-full px-3.5 py-2 rounded-xl border border-zinc-300 focus:ring-2 focus:ring-blue-600 text-sm"
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 text-sm"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-zinc-700 mb-1">Mô tả ngắn gọn</label>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Mô tả ngắn gọn</label>
               <textarea
                 rows={2}
                 required
                 value={catFormData.shortDesc}
                 onChange={e => setCatFormData({ ...catFormData, shortDesc: e.target.value })}
                 placeholder="VD: Cài đặt camera quan sát, sửa mất tín hiệu hình ảnh..."
-                className="w-full px-3.5 py-2 rounded-xl border border-zinc-300 focus:ring-2 focus:ring-blue-600 text-sm"
+                className="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 text-sm"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-zinc-700 mb-1">
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
                 Các dịch vụ con phổ biến (mỗi dòng một dịch vụ)
               </label>
               <textarea
@@ -505,15 +522,15 @@ export const UserCategoryMgmt = () => {
                 value={catFormData.popularServicesText}
                 onChange={e => setCatFormData({ ...catFormData, popularServicesText: e.target.value })}
                 placeholder="Thay thế nguồn adapter camera&#10;Đấu nối lại cáp mạng RJ45&#10;Cài ứng dụng xem camera trên điện thoại"
-                className="w-full px-3.5 py-2 rounded-xl border border-zinc-300 focus:ring-2 focus:ring-blue-600 text-sm font-sans"
+                className="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 text-sm font-sans"
               />
             </div>
 
-            <div className="flex justify-end gap-2 pt-2 border-t border-zinc-100">
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
               <button
                 type="button"
                 onClick={() => setIsCategoryModalOpen(false)}
-                className="px-4 py-2 rounded-xl text-sm font-semibold text-zinc-600 hover:bg-zinc-100 transition-colors"
+                className="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100 transition-colors"
               >
                 Hủy bỏ
               </button>

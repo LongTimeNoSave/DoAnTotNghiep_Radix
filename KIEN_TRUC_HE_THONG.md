@@ -120,8 +120,9 @@ Trong đó:
    $$S_1 = \max\left(0, 1 - \frac{d(T_i, C)}{d_{\max}}\right)$$
    *(Với $d$ là khoảng cách tính theo PostGIS, $d_{\max} = 15\text{ km}$)*.
 
-2. **$S_2$ (Điểm Uy tín & Đánh giá):**
-   $$S_2 = \frac{\text{Rating}(T_i)}{5.0} \times \min\left(1.0, \frac{\text{ReviewCount}(T_i)}{100}\right)$$
+2. **$S_2$ (Điểm Uy tín Làm trơn Bayes & Hồ sơ Năng lực):**
+   $$R_{\text{eff}}(T_i) = \frac{C \cdot m + N_i \cdot R_i}{C + N_i}, \quad S_2 = \min\left(1.0, \frac{R_{\text{eff}}(T_i)}{5.0} \times (1 + \beta_{\text{cert}})\right)$$
+   *(Với $C = 10$ đánh giá chuẩn, $m = 4.5$ điểm trung bình sàn giúp thợ mới $0$ đánh giá khởi đầu công bằng ở mức $4.50$ thay vì vượt mặt thợ kỳ cựu; $\beta_{\text{cert}} \in [0, 0.15]$ là hệ số cộng điểm chứng chỉ hành nghề & thẻ an toàn điện đã xác thực)*.
 
 3. **$S_3$ (Điểm Tỷ lệ nhận việc):**
    $$S_3 = \frac{\text{AcceptanceRate}(T_i)}{100\%}$$
@@ -178,7 +179,7 @@ Hệ thống phân chia 4 vai trò rõ rệt:
    - Xử lý khiếu nại tranh chấp và kiểm duyệt/ẩn đánh giá xấu, tiêu cực.
 
 4. **Khách vãng lai (Guest):**
-   - Tra cứu danh mục, xem bảng giá niêm yết công khai và top thợ uy tín tại TP.HCM.
+   - Tra cứu danh mục, xem bảng giá niêm yết công khai và danh sách kỹ thuật viên uy tín tại TP. Đà Nẵng.
 
 ---
 

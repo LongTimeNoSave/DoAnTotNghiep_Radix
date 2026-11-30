@@ -1,329 +1,934 @@
+import { useState, useMemo } from 'react';
+import { Link } from 'react-router-dom';
 import { useApp } from '../../context/AppContext';
 import { ADMIN_STATS } from '../../data/mockData';
-import { Link } from 'react-router-dom';
 import {
-  TrendingUp,
-  Users,
+  ArrowUp,
+  MoreHorizontal,
+  Zap,
+  Droplets,
+  Wind,
+  Tv,
+  Key,
+  ShieldAlert,
+  Wrench,
   CheckCircle2,
-  Clock,
-  Sparkles,
-  Sliders,
   AlertTriangle,
-  ArrowUpRight,
-  ShieldCheck,
-  ChevronRight,
-  Activity
+  Sliders,
+  ChevronRight
 } from 'lucide-react';
 
-export const AdminDashboard = () => {
-  const { technicians, orders, disputes, reviews } = useApp();
+// Dữ liệu 12 tháng cho Biểu đồ Đường cong Kép (Tổng yêu cầu vs Ghép tự động hoàn tất)
+const MONTHLY_SERIES_2026 = [
+  { month: 'T1', requests: 220, autoMatched: 155, revenueTr: 62.4 },
+  { month: 'T2', requests: 185, autoMatched: 198, revenueTr: 54.8 },
+  { month: 'T3', requests: 285, autoMatched: 148, revenueTr: 81.2 },
+  { month: 'T4', requests: 215, autoMatched: 225, revenueTr: 66.5 },
+  { month: 'T5', requests: 335, autoMatched: 170, revenueTr: 96.0 },
+  { month: 'T6', requests: 245, autoMatched: 262, revenueTr: 78.4 },
+  { month: 'T7', requests: 355, autoMatched: 195, revenueTr: 104.2 },
+  { month: 'T8', requests: 265, autoMatched: 292, revenueTr: 86.7 },
+  { month: 'T9', requests: 410, autoMatched: 215, revenueTr: 121.5 },
+  { month: 'T10', requests: 305, autoMatched: 325, revenueTr: 98.9 },
+  { month: 'T11', requests: 465, autoMatched: 268, revenueTr: 142.0 },
+  { month: 'T12', requests: 340, autoMatched: 365, revenueTr: 112.6 },
+];
 
-  const pendingTechs = technicians.filter(t => t.approvalStatus === 'pending');
-  const openDisputes = disputes.filter(d => d.status !== 'resolved');
+// Nội suy đường cong mượt Catmull-Rom -> Cubic Bezier cho SVG
+function buildSmoothSvgPath(points, tension = 0.35) {
+  if (!points || points.length === 0) return '';
+  if (points.length === 1) return `M ${points[0].x} ${points[0].y}`;
+
+  let d = `M ${points[0].x.toFixed(1)} ${points[0].y.toFixed(1)}`;
+  for (let i = 0; i < points.length - 1; i++) {
+    const p0 = points[i === 0 ? 0 : i - 1];
+    const p1 = points[i];
+    const p2 = points[i + 1];
+    const p3 = points[i + 2 < points.length ? i + 2 : i + 1];
+
+    const cp1x = p1.x + (p2.x - p0.x) * tension * 0.5;
+    const cp1y = p1.y + (p2.y - p0.y) * tension * 0.5;
+    const cp2x = p2.x - (p3.x - p1.x) * tension * 0.5;
+    const cp2y = p2.y - (p3.y - p1.y) * tension * 0.5;
+
+    d += ` C ${cp1x.toFixed(1)} ${cp1y.toFixed(1)}, ${cp2x.toFixed(1)} ${cp2y.toFixed(1)}, ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
+  }
+  return d;
+}
+
+export const AdminDashboard = () => {
+  const { categories, technicians, orders, disputes, approveTechnician } = useApp();
+  const [hoveredMonthIdx, setHoveredMonthIdx] = useState(null);
+  const [chartPeriod, setChartPeriod] = useState('12m'); // '12m' | '6m'
+  const [selectedCatIds, setSelectedCatIds] = useState([]);
+
+  const approvedTechs = useMemo(
+    () => technicians.filter((t) => t.approvalStatus === 'approved'),
+    [technicians]
+  );
+  const pendingTechs = useMemo(
+    () => technicians.filter((t) => t.approvalStatus === 'pending'),
+    [technicians]
+  );
+  const openDisputes = useMemo(
+    () => disputes.filter((d) => d.status !== 'resolved'),
+    [disputes]
+  );
+
+  const totalOrdersCount = ADMIN_STATS.totalOrders + Math.max(0, orders.length - 4);
+  const monthlyGmvMillion = (
+    ADMIN_STATS.revenueMonth / 1_000_000 +
+    Math.max(0, orders.length - 4) * 0.35
+  ).toFixed(1);
+
+  const visibleSeries = useMemo(
+    () =>
+      chartPeriod === '6m' ? MONTHLY_SERIES_2026.slice(6) : MONTHLY_SERIES_2026,
+    [chartPeriod]
+  );
+
+  // Tọa độ SVG cho Biểu đồ Đường cong Kép
+  const chartGeom = useMemo(() => {
+    const width = 760;
+    const height = 260;
+    const padLeft = 44;
+    const padRight = 18;
+    const padTop = 18;
+    const padBottom = 34;
+    const plotW = width - padLeft - padRight;
+    const plotH = height - padTop - padBottom;
+    const maxY = 500;
+
+    const stepX =
+      visibleSeries.length > 1 ? plotW / (visibleSeries.length - 1) : plotW;
+
+    const reqPts = visibleSeries.map((d, i) => ({
+      x: padLeft + i * stepX,
+      y: padTop + plotH - (d.requests / maxY) * plotH,
+      data: d,
+    }));
+
+    const matchPts = visibleSeries.map((d, i) => ({
+      x: padLeft + i * stepX,
+      y: padTop + plotH - (d.autoMatched / maxY) * plotH,
+      data: d,
+    }));
+
+    const reqPath = buildSmoothSvgPath(reqPts);
+    const matchPath = buildSmoothSvgPath(matchPts);
+    const areaPath =
+      reqPts.length > 1
+        ? `${reqPath} L ${reqPts[reqPts.length - 1].x.toFixed(1)} ${(
+            padTop + plotH
+          ).toFixed(1)} L ${reqPts[0].x.toFixed(1)} ${(padTop + plotH).toFixed(1)} Z`
+        : '';
+
+    return {
+      width,
+      height,
+      padLeft,
+      padRight,
+      padTop,
+      padBottom,
+      plotW,
+      plotH,
+      maxY,
+      reqPts,
+      matchPts,
+      reqPath,
+      matchPath,
+      areaPath,
+    };
+  }, [visibleSeries]);
+
+  // Xếp hạng Top Kỹ thuật viên tiêu biểu Đà Nẵng
+  const topTechnicians = useMemo(() => {
+    return [...approvedTechs]
+      .sort((a, b) => (b.completedJobs || 0) - (a.completedJobs || 0))
+      .slice(0, 5);
+  }, [approvedTechs]);
+
+  const toggleSelectCat = (id) => {
+    setSelectedCatIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const getCategoryIcon = (code) => {
+    switch (code) {
+      case 'electric':
+        return <Zap className="w-4 h-4 text-amber-500" />;
+      case 'plumbing':
+        return <Droplets className="w-4 h-4 text-sky-600" />;
+      case 'hvac':
+        return <Wind className="w-4 h-4 text-teal-600" />;
+      case 'appliances':
+        return <Tv className="w-4 h-4 text-blue-600" />;
+      case 'locksmith':
+        return <Key className="w-4 h-4 text-emerald-600" />;
+      case 'waterproofing':
+        return <ShieldAlert className="w-4 h-4 text-rose-500" />;
+      default:
+        return <Wrench className="w-4 h-4 text-slate-600" />;
+    }
+  };
+
+  const getCategoryGroupLabel = (code) => {
+    switch (code) {
+      case 'electric':
+        return 'Điện dân dụng';
+      case 'plumbing':
+        return 'Cấp thoát nước';
+      case 'hvac':
+        return 'Nhiệt lạnh';
+      case 'appliances':
+        return 'Thiết bị điện tử';
+      case 'locksmith':
+        return 'Cơ khí & Khóa';
+      case 'waterproofing':
+        return 'Xây dựng & Chống thấm';
+      default:
+        return 'Bảo trì tổng hợp';
+    }
+  };
+
+  // Cấu hình 3 Vòng cung Đồng tâm (Concentric Radial Arcs — Không dùng màu tím)
+  const radialChannels = [
+    {
+      label: 'Ghép tự động',
+      share: 62,
+      radius: 82,
+      sweepPct: 0.72,
+      color: '#2563EB', // Cobalt Blue
+      startDeg: -75,
+    },
+    {
+      label: 'Đặt thợ quen',
+      share: 24,
+      radius: 65,
+      sweepPct: 0.56,
+      color: '#0EA5E9', // Sky Cyan
+      startDeg: -85,
+    },
+    {
+      label: 'Trợ lý AI & Danh bạ',
+      share: 14,
+      radius: 48,
+      sweepPct: 0.44,
+      color: '#F43F5E', // Coral Rose
+      startDeg: -65,
+    },
+  ];
+
+  const kpiCards = [
+    {
+      title: 'Chi phí sửa trung bình',
+      period: 'Hôm nay',
+      value: '342.000 ₫',
+      change: '12.5%',
+      progress: 78,
+      barColor: 'bg-sky-500',
+    },
+    {
+      title: 'Doanh thu dịch vụ',
+      period: 'Tuần này',
+      value: `${monthlyGmvMillion.replace('.', ',')} tr ₫`,
+      change: '27.5%',
+      progress: 44,
+      barColor: 'bg-rose-500',
+    },
+    {
+      title: 'Tổng đơn điều phối',
+      period: 'Tháng 11',
+      value: totalOrdersCount.toLocaleString('vi-VN'),
+      change: '18.7%',
+      progress: 74,
+      barColor: 'bg-amber-400',
+    },
+    {
+      title: 'Ghép thợ thành công',
+      period: 'Toàn kỳ',
+      value: `${ADMIN_STATS.matchSuccessRate}%`,
+      change: '5.4%',
+      progress: 97,
+      barColor: 'bg-emerald-500',
+    },
+  ];
+
+  const stationBadgeTones = [
+    'bg-rose-500 text-white',
+    'bg-slate-800 text-white',
+    'bg-teal-600 text-white',
+    'bg-blue-600 text-white',
+    'bg-amber-500 text-white',
+  ];
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
-      {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-zinc-200 pb-6">
-        <div>
-          <div className="flex items-center gap-2 text-indigo-600 font-semibold text-xs tracking-wider uppercase mb-1">
-            <ShieldCheck className="w-4 h-4" />
-            <span>RADIX Central Dispatch & Operations</span>
-          </div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-zinc-900 tracking-tight">
-            Bảng điều khiển & Thống kê Hệ thống
-          </h1>
-          <p className="text-sm text-zinc-500 mt-1">
-            Giám sát thời gian thực luồng ghép cặp thợ, sản lượng đơn hàng và tình trạng vận hành nền tảng
-          </p>
-        </div>
+    <div className="space-y-6">
+      {/* ================= ROW 1: 4 CLEAN KPI CARDS WITH PROGRESS BARS ================= */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
+        {kpiCards.map((card) => (
+          <div
+            key={card.title}
+            className="bg-white rounded-xl border border-slate-200/80 p-5 shadow-2xs flex flex-col justify-between"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[13px] font-medium text-slate-600 truncate">
+                {card.title}
+              </span>
+              <span className="px-2 py-0.5 rounded bg-teal-50 text-teal-700 text-[10px] font-semibold whitespace-nowrap flex-shrink-0">
+                {card.period}
+              </span>
+            </div>
 
-        <div className="flex items-center gap-3">
-          <Link
-            to="/admin/algorithm"
-            className="px-4 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-xl text-sm font-semibold flex items-center gap-1.5 transition-colors border border-indigo-200"
-          >
-            <Sliders className="w-4 h-4" />
-            <span>Cấu hình Trọng số Matching</span>
-          </Link>
-          <Link
-            to="/admin/approvals"
-            className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-sm font-semibold flex items-center gap-1.5 transition-colors shadow-sm"
-          >
-            <CheckCircle2 className="w-4 h-4" />
-            <span>Duyệt thợ ({pendingTechs.length})</span>
-          </Link>
-        </div>
+            <div className="mt-4 flex items-baseline justify-between gap-2">
+              <span className="text-2xl font-semibold text-slate-900 font-mono tabular-nums tracking-tight">
+                {card.value}
+              </span>
+              <span className="inline-flex items-center gap-0.5 text-xs font-mono font-medium text-slate-500 tabular-nums">
+                {card.change}
+                <ArrowUp className="w-3.5 h-3.5 text-emerald-500" />
+              </span>
+            </div>
+
+            <div className="mt-4 h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
+              <div
+                className={`h-full rounded-full ${card.barColor}`}
+                style={{ width: `${card.progress}%` }}
+              />
+            </div>
+          </div>
+        ))}
       </div>
 
-      {/* 4 Key Performance Indicators (KPI Cards) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-        <div className="bg-white p-5 rounded-2xl border border-zinc-200 shadow-sm relative overflow-hidden">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-zinc-500 uppercase tracking-wider">Tổng đơn hàng</span>
-            <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
-              <TrendingUp className="w-5 h-5" />
-            </div>
-          </div>
-          <div className="mt-3">
-            <div className="text-2xl font-black text-zinc-900">
-              {ADMIN_STATS.totalOrders + (orders.length - 4)}
-            </div>
-            <div className="flex items-center gap-1 text-xs text-emerald-600 font-medium mt-1">
-              <ArrowUpRight className="w-3.5 h-3.5" />
-              <span>+18.4% so với tháng trước</span>
-            </div>
-          </div>
-        </div>
-
-        <div className="bg-white p-5 rounded-2xl border border-zinc-200 shadow-sm relative overflow-hidden">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-zinc-500 uppercase tracking-wider">Tỷ lệ Ghép cặp thành công</span>
-            <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
-              <Sparkles className="w-5 h-5" />
-            </div>
-          </div>
-          <div className="mt-3">
-            <div className="text-2xl font-black text-zinc-900">
-              {ADMIN_STATS.matchSuccessRate}%
-            </div>
-            <div className="flex items-center gap-1 text-xs text-zinc-500 font-medium mt-1">
-              <span>Thuật toán tối ưu đa tiêu chí (MCDM)</span>
-            </div>
-          </div>
-        </div>
-
-        <div className="bg-white p-5 rounded-2xl border border-zinc-200 shadow-sm relative overflow-hidden">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-zinc-500 uppercase tracking-wider">Thời gian phản hồi thợ</span>
-            <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
-              <Clock className="w-5 h-5" />
-            </div>
-          </div>
-          <div className="mt-3">
-            <div className="text-2xl font-black text-zinc-900">
-              {ADMIN_STATS.avgDispatchTimeSeconds}s
-            </div>
-            <div className="flex items-center gap-1 text-xs text-emerald-600 font-medium mt-1">
-              <span>Nhanh hơn 35s so với thủ công</span>
-            </div>
-          </div>
-        </div>
-
-        <div className="bg-white p-5 rounded-2xl border border-zinc-200 shadow-sm relative overflow-hidden">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-zinc-500 uppercase tracking-wider">Kỹ thuật viên hoạt động</span>
-            <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
-              <Users className="w-5 h-5" />
-            </div>
-          </div>
-          <div className="mt-3">
-            <div className="text-2xl font-black text-zinc-900">
-              {technicians.filter(t => t.approvalStatus === 'approved').length} thợ
-            </div>
-            <div className="flex items-center gap-1 text-xs text-amber-600 font-medium mt-1">
-              <span>{pendingTechs.length} hồ sơ đang đợi phê duyệt</span>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Visual Charts: Order volume by month & Category distribution */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Monthly Trend Chart */}
-        <div className="lg:col-span-2 bg-white p-6 rounded-2xl border border-zinc-200 shadow-sm space-y-5">
-          <div className="flex items-center justify-between">
+      {/* ================= ROW 2: SMOOTH DUAL-CURVE CHART + CONCENTRIC RADIAL ARCS ================= */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
+        {/* Left Card (8 Cols): Smooth Dual Spline Chart */}
+        <div className="xl:col-span-8 bg-white rounded-xl border border-slate-200/80 p-5 sm:p-6 shadow-2xs flex flex-col justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
             <div>
-              <h2 className="text-base font-bold text-zinc-900">Sản lượng đơn hàng & Tỷ lệ hoàn tất 6 tháng qua</h2>
-              <p className="text-xs text-zinc-500">Dữ liệu thực tế đối soát từ tháng 6 đến tháng 11/2026</p>
+              <h2 className="text-[15px] font-semibold text-slate-900">
+                Sản lượng Yêu cầu &amp; Điều phối Tự động
+              </h2>
+              <p className="text-xs text-slate-400 mt-0.5">
+                Đối soát toàn mạng lưới TP. Đà Nẵng năm 2026
+              </p>
             </div>
-            <div className="flex items-center gap-4 text-xs font-medium">
-              <span className="flex items-center gap-1.5 text-zinc-600">
-                <span className="w-3 h-3 rounded-sm bg-blue-600 inline-block"></span>
-                Tổng đơn
-              </span>
-              <span className="flex items-center gap-1.5 text-zinc-600">
-                <span className="w-3 h-3 rounded-sm bg-emerald-500 inline-block"></span>
-                Ghép thợ thành công
-              </span>
+
+            <div className="flex items-center gap-4">
+              <div className="hidden sm:flex items-center gap-4 text-xs text-slate-500">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-0.5 bg-rose-500 rounded-full inline-block" />
+                  <span>Tổng yêu cầu</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-0.5 border-t-2 border-dashed border-sky-500 inline-block" />
+                  <span>Ghép tự động</span>
+                </span>
+              </div>
+
+              <div className="inline-flex rounded-lg bg-slate-100 p-0.5 text-[11px] font-medium">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setChartPeriod('12m');
+                    setHoveredMonthIdx(null);
+                  }}
+                  className={`px-2.5 py-1 rounded-md transition-colors ${
+                    chartPeriod === '12m'
+                      ? 'bg-white text-slate-900 shadow-2xs'
+                      : 'text-slate-500 hover:text-slate-800'
+                  }`}
+                >
+                  12 tháng
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setChartPeriod('6m');
+                    setHoveredMonthIdx(null);
+                  }}
+                  className={`px-2.5 py-1 rounded-md transition-colors ${
+                    chartPeriod === '6m'
+                      ? 'bg-white text-slate-900 shadow-2xs'
+                      : 'text-slate-500 hover:text-slate-800'
+                  }`}
+                >
+                  6 tháng
+                </button>
+              </div>
             </div>
           </div>
 
-          {/* Bar Chart Visualization */}
-          <div className="pt-4">
-            <div className="h-48 flex items-end justify-between gap-3 sm:gap-6 border-b border-zinc-200 pb-2">
-              {ADMIN_STATS.orderChartData.map((item, idx) => {
-                const maxOrders = 450;
-                const totalHeight = (item.orders / maxOrders) * 100;
-                const matchedHeight = (item.matched / maxOrders) * 100;
+          {/* Responsive SVG Smooth Spline Chart */}
+          <div className="relative w-full overflow-x-auto">
+            <svg
+              viewBox={`0 0 ${chartGeom.width} ${chartGeom.height}`}
+              className="w-full min-w-[520px] h-auto select-none"
+              onMouseLeave={() => setHoveredMonthIdx(null)}
+            >
+              <defs>
+                <linearGradient id="radixRoseFill" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#F43F5E" stopOpacity="0.08" />
+                  <stop offset="100%" stopColor="#F43F5E" stopOpacity="0.0" />
+                </linearGradient>
+              </defs>
 
+              {/* Horizontal Grid Lines & Y-Axis Ticks */}
+              {[0, 125, 250, 375, 500].map((val) => {
+                const y =
+                  chartGeom.padTop +
+                  chartGeom.plotH -
+                  (val / chartGeom.maxY) * chartGeom.plotH;
                 return (
-                  <div key={idx} className="flex-1 flex flex-col items-center gap-1 h-full justify-end group">
-                    <div className="w-full flex items-end justify-center gap-1 sm:gap-1.5 h-full">
-                      {/* Bar 1: Total */}
-                      <div
-                        style={{ height: `${totalHeight}%` }}
-                        className="w-1/2 bg-blue-600 rounded-t-md transition-all group-hover:bg-blue-700 relative"
-                      >
-                        <span className="absolute -top-6 left-1/2 -translate-x-1/2 text-[10px] font-bold text-zinc-700 opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap">
-                          {item.orders}
-                        </span>
-                      </div>
-                      {/* Bar 2: Matched */}
-                      <div
-                        style={{ height: `${matchedHeight}%` }}
-                        className="w-1/2 bg-emerald-500 rounded-t-md transition-all group-hover:bg-emerald-600 relative"
-                      >
-                        <span className="absolute -top-6 left-1/2 -translate-x-1/2 text-[10px] font-bold text-emerald-700 opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap">
-                          {item.matched}
-                        </span>
-                      </div>
-                    </div>
-                    <span className="text-xs font-medium text-zinc-600 mt-2">{item.month}</span>
-                  </div>
+                  <g key={val}>
+                    <line
+                      x1={chartGeom.padLeft}
+                      y1={y}
+                      x2={chartGeom.width - chartGeom.padRight}
+                      y2={y}
+                      stroke="#F1F5F9"
+                      strokeWidth="1"
+                    />
+                    <text
+                      x={chartGeom.padLeft - 10}
+                      y={y + 4}
+                      textAnchor="end"
+                      className="fill-slate-400 font-mono text-[10px]"
+                    >
+                      {val === 0 ? '0' : `${val}`}
+                    </text>
+                  </g>
                 );
               })}
-            </div>
-            <div className="flex justify-between text-[11px] text-zinc-400 pt-2">
-              <span>Đơn vị tính: Đơn dịch vụ</span>
-              <span>Nguồn: Dispatch Engine Logs</span>
-            </div>
+
+              {/* Soft Area Fill under Primary Curve */}
+              {chartGeom.areaPath && (
+                <path d={chartGeom.areaPath} fill="url(#radixRoseFill)" />
+              )}
+
+              {/* Secondary Curve (Dashed Sky-Cyan) */}
+              <path
+                d={chartGeom.matchPath}
+                fill="none"
+                stroke="#0EA5E9"
+                strokeWidth="2"
+                strokeDasharray="4 4"
+                strokeLinecap="round"
+              />
+
+              {/* Primary Curve (Solid Coral-Rose) */}
+              <path
+                d={chartGeom.reqPath}
+                fill="none"
+                stroke="#E11D48"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+              />
+
+              {/* Hover Guide & Interactive Columns */}
+              {chartGeom.reqPts.map((pt, idx) => {
+                const matchPt = chartGeom.matchPts[idx];
+                const isHovered = hoveredMonthIdx === idx;
+                const colWidth =
+                  chartGeom.plotW / Math.max(1, visibleSeries.length);
+
+                return (
+                  <g key={pt.data.month}>
+                    {/* X-Axis Month Label */}
+                    <text
+                      x={pt.x}
+                      y={chartGeom.height - 10}
+                      textAnchor="middle"
+                      className={`font-mono text-[11px] transition-colors ${
+                        isHovered ? 'fill-slate-900 font-semibold' : 'fill-slate-400'
+                      }`}
+                    >
+                      {pt.data.month}
+                    </text>
+
+                    {/* Active Vertical Hairline & Dots */}
+                    {isHovered && (
+                      <>
+                        <line
+                          x1={pt.x}
+                          y1={chartGeom.padTop}
+                          x2={pt.x}
+                          y2={chartGeom.padTop + chartGeom.plotH}
+                          stroke="#CBD5E1"
+                          strokeDasharray="3 3"
+                          strokeWidth="1"
+                        />
+                        <circle
+                          cx={pt.x}
+                          cy={pt.y}
+                          r="4.5"
+                          fill="#FFFFFF"
+                          stroke="#E11D48"
+                          strokeWidth="2.5"
+                        />
+                        <circle
+                          cx={matchPt.x}
+                          cy={matchPt.y}
+                          r="4.5"
+                          fill="#FFFFFF"
+                          stroke="#0EA5E9"
+                          strokeWidth="2.5"
+                        />
+                      </>
+                    )}
+
+                    {/* Invisible Hover Hit Target */}
+                    <rect
+                      x={pt.x - colWidth / 2}
+                      y={chartGeom.padTop}
+                      width={colWidth}
+                      height={chartGeom.plotH}
+                      fill="transparent"
+                      className="cursor-pointer"
+                      onMouseEnter={() => setHoveredMonthIdx(idx)}
+                    />
+                  </g>
+                );
+              })}
+            </svg>
+
+            {/* Floating Hover Readout Pill */}
+            {hoveredMonthIdx !== null && visibleSeries[hoveredMonthIdx] && (
+              <div className="mt-2 px-3.5 py-2 rounded-lg bg-slate-900 text-white text-xs flex flex-wrap items-center justify-between gap-3">
+                <span className="font-semibold">
+                  Tháng {visibleSeries[hoveredMonthIdx].month.replace('T', '')}/2026
+                </span>
+                <div className="flex items-center gap-4 font-mono text-[11px]">
+                  <span className="text-rose-300">
+                    Yêu cầu: {visibleSeries[hoveredMonthIdx].requests} đơn
+                  </span>
+                  <span className="text-sky-300">
+                    Ghép tự động: {visibleSeries[hoveredMonthIdx].autoMatched} đơn
+                  </span>
+                  <span className="text-emerald-300">
+                    GMV: {visibleSeries[hoveredMonthIdx].revenueTr} tr ₫
+                  </span>
+                </div>
+              </div>
+            )}
           </div>
         </div>
 
-        {/* Category Share Distribution */}
-        <div className="bg-white p-6 rounded-2xl border border-zinc-200 shadow-sm space-y-5">
-          <div>
-            <h2 className="text-base font-bold text-zinc-900">Tỷ trọng yêu cầu theo dịch vụ</h2>
-            <p className="text-xs text-zinc-500">Phân bố cơ cấu loại hình bảo trì tại nhà</p>
+        {/* Right Card (4 Cols): Concentric Radial Arc Rings */}
+        <div className="xl:col-span-4 bg-white rounded-xl border border-slate-200/80 p-5 sm:p-6 shadow-2xs flex flex-col justify-between">
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="text-[15px] font-semibold text-slate-900">
+                Tỷ trọng Kênh Đặt thợ
+              </h2>
+              <p className="text-xs text-slate-400 mt-0.5">
+                Phân bổ nguồn đơn tháng 11
+              </p>
+            </div>
+            <Link
+              to="/admin/algorithm"
+              title="Cấu hình thuật toán ghép cặp"
+              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-50 transition-colors"
+            >
+              <MoreHorizontal className="w-4 h-4" />
+            </Link>
           </div>
 
-          <div className="space-y-4 pt-2">
-            {ADMIN_STATS.serviceDistribution.map((svc, idx) => {
-              const colors = ['bg-blue-600', 'bg-cyan-500', 'bg-teal-500', 'bg-amber-500', 'bg-purple-500'];
-              return (
-                <div key={idx} className="space-y-1.5">
-                  <div className="flex justify-between text-xs font-medium">
-                    <span className="text-zinc-700">{svc.name}</span>
-                    <span className="font-bold text-zinc-900">{svc.percentage}%</span>
-                  </div>
-                  <div className="h-2 w-full bg-zinc-100 rounded-full overflow-hidden">
-                    <div
-                      className={`h-full rounded-full ${colors[idx % colors.length]}`}
-                      style={{ width: `${svc.percentage}%` }}
-                    ></div>
-                  </div>
-                </div>
-              );
-            })}
+          {/* Concentric SVG Arcs */}
+          <div className="my-3 flex items-center justify-center">
+            <svg viewBox="0 0 220 220" className="w-52 h-52">
+              {radialChannels.map((ring) => {
+                const circumference = 2 * Math.PI * ring.radius;
+                const dashLen = circumference * ring.sweepPct;
+                return (
+                  <g key={ring.label}>
+                    {/* Subtle Track Circle */}
+                    <circle
+                      cx="110"
+                      cy="110"
+                      r={ring.radius}
+                      fill="none"
+                      stroke="#F1F5F9"
+                      strokeWidth="10"
+                    />
+                    {/* Foreground Rounded Arc */}
+                    <circle
+                      cx="110"
+                      cy="110"
+                      r={ring.radius}
+                      fill="none"
+                      stroke={ring.color}
+                      strokeWidth="10"
+                      strokeLinecap="round"
+                      strokeDasharray={`${dashLen.toFixed(1)} ${circumference.toFixed(1)}`}
+                      transform={`rotate(${ring.startDeg} 110 110)`}
+                    />
+                  </g>
+                );
+              })}
+
+              {/* Center Metric */}
+              <text
+                x="110"
+                y="106"
+                textAnchor="middle"
+                className="fill-slate-900 font-mono text-lg font-semibold"
+              >
+                {420 + Math.max(0, orders.length - 4)}
+              </text>
+              <text
+                x="110"
+                y="123"
+                textAnchor="middle"
+                className="fill-slate-400 text-[10px]"
+              >
+                đơn tháng 11
+              </text>
+            </svg>
           </div>
 
-          <div className="pt-2 border-t border-zinc-100 flex items-center justify-between text-xs text-zinc-500">
-            <span>Dịch vụ nhu cầu cao nhất:</span>
-            <span className="font-bold text-blue-600">Sửa điện & Nước (58%)</span>
+          {/* Legend Dots (Xeloro Bottom Row) */}
+          <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs text-slate-600">
+            {radialChannels.map((ring) => (
+              <div key={ring.label} className="inline-flex items-center gap-1.5">
+                <span
+                  className="w-2.5 h-2.5 rounded-full flex-shrink-0"
+                  style={{ backgroundColor: ring.color }}
+                />
+                <span>{ring.label}</span>
+                <span className="font-mono text-[11px] font-semibold text-slate-800">
+                  {ring.share}%
+                </span>
+              </div>
+            ))}
           </div>
         </div>
       </div>
 
-      {/* Bottom Section: Pending Approvals & Urgent Disputes alerts */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Hồ sơ thợ mới chờ duyệt */}
-        <div className="bg-white p-6 rounded-2xl border border-zinc-200 shadow-sm space-y-4">
+      {/* ================= ROW 3: TWO SIDE-BY-SIDE DATA TABLES (SERVICES & TOP WORKERS) ================= */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
+        {/* Left Table (6 Cols): Service Dispatch Overview */}
+        <div className="xl:col-span-6 bg-white rounded-xl border border-slate-200/80 p-5 sm:p-6 shadow-2xs flex flex-col justify-between">
+          <div className="flex items-center justify-between gap-2 mb-4">
+            <h2 className="text-[15px] font-semibold text-slate-900">
+              Danh mục Dịch vụ &amp; Trạng thái Trạm thợ
+            </h2>
+            <Link
+              to="/admin/users-services?tab=categories"
+              className="text-xs font-medium text-sky-600 hover:text-sky-700 underline underline-offset-2"
+            >
+              Xem tất cả
+            </Link>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-slate-100 text-[11px] font-semibold text-slate-500 whitespace-nowrap">
+                  <th className="py-2.5 pr-1.5 w-6">
+                    <input
+                      type="checkbox"
+                      aria-label="Chọn tất cả danh mục"
+                      checked={
+                        categories.length > 0 &&
+                        selectedCatIds.length === categories.length
+                      }
+                      onChange={(e) =>
+                        setSelectedCatIds(
+                          e.target.checked ? categories.map((c) => c.id) : []
+                        )
+                      }
+                      className="rounded border-slate-300 text-blue-600 focus:ring-blue-600"
+                    />
+                  </th>
+                  <th className="py-2.5 px-1.5">Hạng mục dịch vụ</th>
+                  <th className="py-2.5 px-1.5">Nhóm</th>
+                  <th className="py-2.5 px-1.5">Khung giá</th>
+                  <th className="py-2.5 pl-1.5 text-right">Trạng thái</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 text-xs">
+                {categories.slice(0, 5).map((cat) => {
+                  const workersInCat = approvedTechs.filter((t) =>
+                    t.categoryCodes?.includes(cat.code)
+                  );
+                  const onlineCount = workersInCat.filter(
+                    (t) => t.isAvailable
+                  ).length;
+                  const isReady = onlineCount > 0;
+
+                  return (
+                    <tr
+                      key={cat.id}
+                      className="hover:bg-slate-50/70 transition-colors"
+                    >
+                      <td className="py-3 pr-1.5">
+                        <input
+                          type="checkbox"
+                          aria-label={`Chọn ${cat.name}`}
+                          checked={selectedCatIds.includes(cat.id)}
+                          onChange={() => toggleSelectCat(cat.id)}
+                          className="rounded border-slate-300 text-blue-600 focus:ring-blue-600"
+                        />
+                      </td>
+                      <td className="py-3 px-1.5">
+                        <div className="flex items-center gap-2.5">
+                          <div className="w-8 h-8 rounded-full bg-slate-100 border border-slate-200/70 flex items-center justify-center flex-shrink-0">
+                            {getCategoryIcon(cat.code)}
+                          </div>
+                          <div className="min-w-0">
+                            <p className="font-medium text-slate-900 truncate max-w-[138px]">
+                              {cat.name}
+                            </p>
+                            <p className="text-[10px] font-mono text-slate-400">
+                              {cat.code.toUpperCase()}
+                            </p>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="py-3 px-1.5 text-slate-600 whitespace-nowrap">
+                        {getCategoryGroupLabel(cat.code)}
+                      </td>
+                      <td className="py-3 px-1.5 font-mono text-slate-800 tabular-nums whitespace-nowrap">
+                        {Math.round(cat.minPrice / 1000)}k–
+                        {Math.round(cat.maxPrice / 1000)}k
+                      </td>
+                      <td className="py-3 pl-1.5 text-right whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1.5 font-medium text-slate-700">
+                          <span
+                            className={`w-2 h-2 rounded-full ${
+                              isReady ? 'bg-emerald-500' : 'bg-amber-400'
+                            }`}
+                          />
+                          <span>
+                            {isReady ? `${onlineCount} thợ rảnh` : 'Kín lịch'}
+                          </span>
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        {/* Right Table (6 Cols): Top Technicians Leaderboard */}
+        <div className="xl:col-span-6 bg-white rounded-xl border border-slate-200/80 p-5 sm:p-6 shadow-2xs flex flex-col justify-between">
+          <div className="flex items-center justify-between gap-2 mb-4">
+            <h2 className="text-[15px] font-semibold text-slate-900">
+              Bảng xếp hạng Kỹ thuật viên tiêu biểu
+            </h2>
+            <Link
+              to="/admin/approvals"
+              className="text-xs font-medium text-sky-600 hover:text-sky-700 underline underline-offset-2"
+            >
+              Xem tất cả
+            </Link>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-slate-100 text-[11px] font-semibold text-slate-500 whitespace-nowrap">
+                  <th className="py-2.5 pr-1.5">Trạm khu vực</th>
+                  <th className="py-2.5 px-1.5">Kỹ thuật viên</th>
+                  <th className="py-2.5 px-1.5 text-right">Đơn xong</th>
+                  <th className="py-2.5 px-1.5 text-right">Doanh thu</th>
+                  <th className="py-2.5 pl-1.5 text-right">Tỷ lệ</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 text-xs">
+                {topTechnicians.map((tech, idx) => {
+                  const primaryArea = tech.operatingAreas?.[0] || 'Hải Châu';
+                  const estRevenueMillion = (
+                    ((tech.completedJobs || 10) * 285000) /
+                    1_000_000
+                  ).toFixed(1);
+                  const initials = tech.fullName
+                    .split(' ')
+                    .slice(-2)
+                    .map((w) => w[0])
+                    .join('')
+                    .toUpperCase();
+
+                  return (
+                    <tr
+                      key={tech.id}
+                      className="hover:bg-slate-50/70 transition-colors"
+                    >
+                      <td className="py-3 pr-1.5">
+                        <div className="flex items-center gap-2.5">
+                          <div
+                            className={`w-8 h-8 rounded-full flex items-center justify-center text-[10px] font-bold flex-shrink-0 ${
+                              stationBadgeTones[idx % stationBadgeTones.length]
+                            }`}
+                          >
+                            {initials}
+                          </div>
+                          <div className="min-w-0">
+                            <p className="font-medium text-slate-900 truncate max-w-[115px]">
+                              {primaryArea}
+                            </p>
+                            <p className="text-[10px] text-slate-400 truncate max-w-[115px]">
+                              {tech.specialty}
+                            </p>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="py-3 px-1.5">
+                        <p className="font-medium text-slate-900 truncate max-w-[125px]">
+                          {tech.fullName}
+                        </p>
+                        <p className="text-[10px] font-mono text-slate-400 whitespace-nowrap">
+                          {tech.phone}
+                        </p>
+                      </td>
+                      <td className="py-3 px-1.5 text-right font-mono text-slate-700 tabular-nums whitespace-nowrap">
+                        {tech.completedJobs}
+                      </td>
+                      <td className="py-3 px-1.5 text-right font-mono font-medium text-slate-900 tabular-nums whitespace-nowrap">
+                        {estRevenueMillion.replace('.', ',')} tr
+                      </td>
+                      <td className="py-3 pl-1.5 text-right font-mono text-emerald-600 font-semibold tabular-nums whitespace-nowrap">
+                        {tech.acceptanceRate}%
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      {/* ================= ROW 4: ACTIONABLE ADMIN QUEUES (APPROVALS, DISPUTES & MCDM) ================= */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        {/* Pending Worker Approvals */}
+        <div className="lg:col-span-5 bg-white rounded-xl border border-slate-200/80 p-5 shadow-2xs space-y-3.5">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <span className="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
-              <h3 className="font-bold text-zinc-900">Hồ sơ thợ mới chờ xét duyệt</h3>
+              <span className="w-2 h-2 rounded-full bg-amber-500" />
+              <h3 className="text-sm font-semibold text-slate-900">
+                Hồ sơ thợ chờ xét duyệt ({pendingTechs.length})
+              </h3>
             </div>
             <Link
               to="/admin/approvals"
-              className="text-xs font-semibold text-indigo-600 hover:text-indigo-700 flex items-center gap-1"
+              className="text-xs font-medium text-blue-600 hover:text-blue-700 inline-flex items-center gap-0.5"
             >
-              <span>Xem tất cả ({pendingTechs.length})</span>
+              <span>Chi tiết</span>
               <ChevronRight className="w-3.5 h-3.5" />
             </Link>
           </div>
 
           {pendingTechs.length === 0 ? (
-            <p className="text-sm text-zinc-500 py-4 text-center">Không có hồ sơ nào đang chờ duyệt.</p>
+            <p className="text-xs text-slate-400 py-4 text-center">
+              Tất cả hồ sơ kỹ thuật viên đã được phê duyệt
+            </p>
           ) : (
-            <div className="space-y-3">
+            <div className="divide-y divide-slate-100">
               {pendingTechs.slice(0, 3).map((tech) => (
                 <div
                   key={tech.id}
-                  className="p-3.5 rounded-xl bg-zinc-50 border border-zinc-200 flex items-center justify-between gap-3"
+                  className="py-2.5 first:pt-0 last:pb-0 flex items-center justify-between gap-3"
                 >
-                  <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
                     <img
                       src={tech.avatar}
                       alt={tech.fullName}
-                      className="w-10 h-10 rounded-xl object-cover border border-zinc-200"
+                      className="w-9 h-9 rounded-full object-cover border border-slate-200 flex-shrink-0"
                     />
-                    <div>
-                      <h4 className="text-sm font-bold text-zinc-900">{tech.fullName}</h4>
-                      <p className="text-xs text-zinc-500">{tech.specialty} • {tech.experienceYears} năm KN</p>
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-slate-900 truncate">
+                        {tech.fullName}
+                      </p>
+                      <p className="text-[11px] text-slate-500 truncate">
+                        {tech.specialty} · {tech.experienceYears} năm KN
+                      </p>
                     </div>
                   </div>
-
-                  <Link
-                    to="/admin/approvals"
-                    className="px-3 py-1.5 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded-lg text-xs font-semibold transition-colors"
+                  <button
+                    type="button"
+                    onClick={() => approveTechnician(tech.id)}
+                    className="px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-medium inline-flex items-center gap-1 flex-shrink-0 transition-colors"
                   >
-                    Xem xét duyệt
-                  </Link>
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    <span>Duyệt nhanh</span>
+                  </button>
                 </div>
               ))}
             </div>
           )}
         </div>
 
-        {/* Tranh chấp & Khiếu nại cần xử lý */}
-        <div className="bg-white p-6 rounded-2xl border border-zinc-200 shadow-sm space-y-4">
+        {/* Open Disputes */}
+        <div className="lg:col-span-4 bg-white rounded-xl border border-slate-200/80 p-5 shadow-2xs space-y-3.5">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <span className="w-2.5 h-2.5 rounded-full bg-red-500"></span>
-              <h3 className="font-bold text-zinc-900">Khiếu nại đang xử lý</h3>
+              <span className="w-2 h-2 rounded-full bg-rose-500" />
+              <h3 className="text-sm font-semibold text-slate-900">
+                Khiếu nại cần xử lý ({openDisputes.length})
+              </h3>
             </div>
             <Link
               to="/admin/disputes"
-              className="text-xs font-semibold text-indigo-600 hover:text-indigo-700 flex items-center gap-1"
+              className="text-xs font-medium text-blue-600 hover:text-blue-700 inline-flex items-center gap-0.5"
             >
-              <span>Xem tất cả ({openDisputes.length})</span>
+              <span>Giải quyết</span>
               <ChevronRight className="w-3.5 h-3.5" />
             </Link>
           </div>
 
           {openDisputes.length === 0 ? (
-            <p className="text-sm text-zinc-500 py-4 text-center">Hiện không có tranh chấp nào tồn đọng.</p>
+            <p className="text-xs text-slate-400 py-4 text-center">
+              Không có tranh chấp tồn đọng
+            </p>
           ) : (
-            <div className="space-y-3">
-              {openDisputes.map((dispute) => (
+            <div className="space-y-2.5">
+              {openDisputes.slice(0, 2).map((dsp) => (
                 <div
-                  key={dispute.id}
-                  className="p-3.5 rounded-xl bg-zinc-50 border border-zinc-200 flex items-start justify-between gap-3"
+                  key={dsp.id}
+                  className="p-3 rounded-lg bg-slate-50 border border-slate-200/70 space-y-1"
                 >
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-mono font-semibold px-2 py-0.5 bg-red-100 text-red-700 rounded">
-                        {dispute.id}
-                      </span>
-                      <span className="text-xs font-semibold text-zinc-800">{dispute.issueType}</span>
-                    </div>
-                    <p className="text-xs text-zinc-600 line-clamp-1">{dispute.description}</p>
-                    <p className="text-[11px] text-zinc-400">
-                      Khách: {dispute.customerName} vs Thợ: {dispute.technicianName}
-                    </p>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-[11px] font-semibold text-rose-700">
+                      #{dsp.id} · {dsp.orderId}
+                    </span>
+                    <AlertTriangle className="w-3.5 h-3.5 text-amber-500" />
                   </div>
-
-                  <Link
-                    to="/admin/disputes"
-                    className="px-3 py-1.5 bg-red-50 text-red-700 hover:bg-red-100 rounded-lg text-xs font-semibold transition-colors flex-shrink-0"
-                  >
-                    Xử lý ngay
-                  </Link>
+                  <p className="text-xs font-medium text-slate-800 truncate">
+                    {dsp.issueType}
+                  </p>
+                  <p className="text-[11px] text-slate-500 truncate">
+                    Khách {dsp.customerName} · Thợ {dsp.technicianName}
+                  </p>
                 </div>
               ))}
             </div>
           )}
+        </div>
+
+        {/* MCDM Weight Shortcut Card */}
+        <div className="lg:col-span-3 bg-white rounded-xl border border-slate-200/80 p-5 shadow-2xs flex flex-col justify-between space-y-4">
+          <div className="space-y-2">
+            <div className="w-9 h-9 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
+              <Sliders className="w-4 h-4" />
+            </div>
+            <h3 className="text-sm font-semibold text-slate-900">
+              Cấu hình Trọng số MCDM
+            </h3>
+            <p className="text-xs text-slate-500 leading-relaxed">
+              Tinh chỉnh bộ tham số cự ly (w₁), uy tín (w₂), tỷ lệ nhận việc (w₃) và độ rảnh (w₄) cho từng hạng mục sửa chữa.
+            </p>
+          </div>
+          <Link
+            to="/admin/algorithm"
+            className="w-full py-2 px-3 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium text-center transition-colors"
+          >
+            Mở bảng cấu hình w₁..w₄
+          </Link>
         </div>
       </div>
     </div>

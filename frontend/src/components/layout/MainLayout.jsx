@@ -5,7 +5,7 @@ import { AIChatWidget } from '../common/AIChatWidget';
 
 export const MainLayout = ({ children }) => {
   return (
-    <div className="min-h-screen flex flex-col bg-zinc-50 text-zinc-900 antialiased font-sans selection:bg-blue-600 selection:text-white">
+    <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900 antialiased font-sans selection:bg-blue-600 selection:text-white">
       <Navbar />
       <main className="flex-1">
         {children || <Outlet />}

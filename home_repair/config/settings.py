@@ -10,6 +10,7 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/6.1/ref/settings/
 """
 
+import os
 from pathlib import Path
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
@@ -19,16 +20,17 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
 
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-6z1s-&$z6qz@)ryo)g3ks=+@vha%r*zaoy5glwvh=#ek-he9%8'
+SECRET_KEY = os.getenv(
+    'DJANGO_SECRET_KEY',
+    'django-insecure-6z1s-&$z6qz@)ryo)g3ks=+@vha%r*zaoy5glwvh=#ek-he9%8',
+)
 
-# SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+DEBUG = os.getenv('DJANGO_DEBUG', 'True').lower() in ('1', 'true', 'yes')
 
-ALLOWED_HOSTS = []
-
-CORS_ALLOWED_ORIGINS = [
-    "http://localhost:5173",
+ALLOWED_HOSTS = [
+    h.strip()
+    for h in os.getenv('DJANGO_ALLOWED_HOSTS', 'localhost,127.0.0.1,testserver').split(',')
+    if h.strip()
 ]
 
 # Application definition
@@ -87,11 +89,11 @@ WSGI_APPLICATION = 'config.wsgi.application'
 DATABASES = {
     'default': {
         'ENGINE': 'django.contrib.gis.db.backends.postgis',
-        'NAME': 'home_repair_db',
-        'USER': 'postgres',
-        'PASSWORD': 'long12',
-        'HOST': 'localhost',
-        'PORT': '5432',
+        'NAME': os.getenv('DB_NAME', 'home_repair_db'),
+        'USER': os.getenv('DB_USER', 'postgres'),
+        'PASSWORD': os.getenv('DB_PASSWORD', 'long12'),
+        'HOST': os.getenv('DB_HOST', 'localhost'),
+        'PORT': os.getenv('DB_PORT', '5432'),
     }
 }
 
@@ -118,9 +120,9 @@ AUTH_PASSWORD_VALIDATORS = [
 # Internationalization
 # https://docs.djangoproject.com/en/6.1/topics/i18n/
 
-LANGUAGE_CODE = 'en-us'
+LANGUAGE_CODE = 'vi'
 
-TIME_ZONE = 'UTC'
+TIME_ZONE = 'Asia/Ho_Chi_Minh'
 
 USE_I18N = True
 
@@ -128,13 +130,8 @@ USE_TZ = True
 
 
 # Static files (CSS, JavaScript, Images)
-# https://docs.djangoproject.com/en/6.1/howto/static-files/
-
 STATIC_URL = 'static/'
 
-
-# Email
-# https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
 
 MAILERS = {
     'default': {
@@ -142,11 +139,25 @@ MAILERS = {
     },
 }
 
-import os
-# Configure GDAL and GEOS paths for Windows
-GDAL_LIBRARY_PATH = r'C:\Program Files\PostgreSQL\18\bin\libgdal-35.dll'
-GEOS_LIBRARY_PATH = r'C:\Program Files\PostgreSQL\18\bin\libgeos_c.dll'
-os.environ['PATH'] += r';C:\Program Files\PostgreSQL\18\bin'
+# Tự động dò đường dẫn thư viện PostGIS / GDAL trên Windows (PostgreSQL 18 / 17 / 16) hoặc qua biến môi trường
+_PG_CANDIDATE_BINS = [
+    os.getenv('PG_BIN_PATH', ''),
+    r'C:\Program Files\PostgreSQL\18\bin',
+    r'C:\Program Files\PostgreSQL\17\bin',
+    r'C:\Program Files\PostgreSQL\16\bin',
+]
+for _bin_dir in _PG_CANDIDATE_BINS:
+    if _bin_dir and os.path.isdir(_bin_dir):
+        os.environ['PATH'] = _bin_dir + os.pathsep + os.environ.get('PATH', '')
+        for _gdal_name in ('libgdal-35.dll', 'libgdal-34.dll', 'gdal308.dll'):
+            _cand = os.path.join(_bin_dir, _gdal_name)
+            if os.path.isfile(_cand):
+                GDAL_LIBRARY_PATH = os.getenv('GDAL_LIBRARY_PATH', _cand)
+                break
+        _geos_cand = os.path.join(_bin_dir, 'libgeos_c.dll')
+        if os.path.isfile(_geos_cand):
+            GEOS_LIBRARY_PATH = os.getenv('GEOS_LIBRARY_PATH', _geos_cand)
+        break
 
 # Cho phép Frontend ở cổng 5173 (Vite) gọi API tới Django
 CORS_ALLOWED_ORIGINS = [

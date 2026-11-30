@@ -107,7 +107,7 @@ export const INITIAL_USERS = [
     fullName: 'Phan Quốc Huy',
     phone: '0912 345 678',
     role: 'customer',
-    address: '88 Lê Lợi, Phường Bến Nghé, Quận 1, TP.HCM',
+    address: '88 Nguyễn Văn Linh, Phường Nam Dương, Quận Hải Châu, TP. Đà Nẵng',
     avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80',
     status: 'active'
   },
@@ -140,7 +140,7 @@ export const INITIAL_USERS = [
     fullName: 'Trần Hoàng Long (Admin)',
     phone: '0909 999 888',
     role: 'admin',
-    address: 'Trụ sở Điều phối RADIX Center, TP.HCM',
+    address: 'Trụ sở Điều phối RADIX Center, Quận Hải Châu, TP. Đà Nẵng',
     avatar: 'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?auto=format&fit=crop&w=200&q=80',
     status: 'active'
   }
@@ -166,7 +166,48 @@ export const INITIAL_TECHNICIANS = [
     completedJobs: 1380,
     estimatedEarnings: 32500000,
     avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=300&q=80',
-    certificates: ['Chứng chỉ Thợ Giỏi TP. Đà Nẵng 2023', 'Chứng chỉ an toàn điện bậc 4/5', 'Đối tác kim cương 2024'],
+    certificates: [
+      {
+        id: 'cred-t1-1',
+        docType: 'identity',
+        title: 'CCCD gắn chip 2 mặt (eKYC)',
+        docNumber: '048091***382',
+        issuer: 'Cục Cảnh sát QLHC về TTXH',
+        issuedDate: '2022-08-14',
+        expiryDate: '',
+        verified: true
+      },
+      {
+        id: 'cred-t1-2',
+        docType: 'judicial',
+        title: 'Phiếu Lý lịch tư pháp số 1',
+        docNumber: 'LLTP-ĐN-2026-0419',
+        issuer: 'Sở Tư pháp TP. Đà Nẵng',
+        issuedDate: '2026-02-10',
+        expiryDate: '',
+        verified: true
+      },
+      {
+        id: 'cred-t1-3',
+        docType: 'safety_card',
+        title: 'Thẻ An toàn điện Nhóm 3 — Bậc 4/5',
+        docNumber: 'ATĐ-KV3-8821',
+        issuer: 'Trung tâm Kiểm định Kỹ thuật An toàn KV III',
+        issuedDate: '2026-01-20',
+        expiryDate: '2028-01-20',
+        verified: true
+      },
+      {
+        id: 'cred-t1-4',
+        docType: 'vocational',
+        title: 'Bằng Kỹ sư Điện & Chứng nhận Daikin Inverter',
+        docNumber: 'KS-ĐHBK-11042',
+        issuer: 'ĐH Bách Khoa — ĐH Đà Nẵng',
+        issuedDate: '2018-06-30',
+        expiryDate: '',
+        verified: true
+      }
+    ],
     operatingAreas: ['Hải Châu', 'Thanh Khê', 'Sơn Trà', 'Cẩm Lệ']
   },
   {
@@ -188,7 +229,48 @@ export const INITIAL_TECHNICIANS = [
     completedJobs: 2280,
     estimatedEarnings: 45200000,
     avatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=300&q=80',
-    certificates: ['Bằng Kỹ sư Cơ điện tử', 'Thợ chuyên gia dò rỉ ngầm', 'Lý lịch tư pháp số 1'],
+    certificates: [
+      {
+        id: 'cred-t2-1',
+        docType: 'identity',
+        title: 'CCCD gắn chip 2 mặt (eKYC)',
+        docNumber: '048088***109',
+        issuer: 'Cục Cảnh sát QLHC về TTXH',
+        issuedDate: '2022-04-10',
+        expiryDate: '',
+        verified: true
+      },
+      {
+        id: 'cred-t2-2',
+        docType: 'judicial',
+        title: 'Phiếu Lý lịch tư pháp số 1',
+        docNumber: 'LLTP-ĐN-2026-0188',
+        issuer: 'Sở Tư pháp TP. Đà Nẵng',
+        issuedDate: '2026-01-12',
+        expiryDate: '',
+        verified: true
+      },
+      {
+        id: 'cred-t2-3',
+        docType: 'safety_card',
+        title: 'Thẻ An toàn lao động Nhóm 3 — Bậc 4/5',
+        docNumber: 'ATĐ-KV3-7740',
+        issuer: 'Trung tâm Kiểm định Kỹ thuật An toàn KV III',
+        issuedDate: '2025-11-05',
+        expiryDate: '2027-11-05',
+        verified: true
+      },
+      {
+        id: 'cred-t2-4',
+        docType: 'vocational',
+        title: 'Bằng Kỹ sư Cơ điện tử & Siêu âm đường ống',
+        docNumber: 'CĐ-CNT-5521',
+        issuer: 'Trường Cao đẳng Công nghệ Đà Nẵng',
+        issuedDate: '2016-07-15',
+        expiryDate: '',
+        verified: true
+      }
+    ],
     operatingAreas: ['Ngũ Hành Sơn', 'Sơn Trà', 'Hải Châu', 'Cẩm Lệ']
   },
   {
@@ -210,7 +292,48 @@ export const INITIAL_TECHNICIANS = [
     completedJobs: 1040,
     estimatedEarnings: 27800000,
     avatar: 'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?auto=format&fit=crop&w=300&q=80',
-    certificates: ['Chứng nhận thợ ủy quyền Daikin/Panasonic', 'Chứng nhận sửa bo mạch Inverter'],
+    certificates: [
+      {
+        id: 'cred-t3-1',
+        docType: 'identity',
+        title: 'CCCD gắn chip 2 mặt',
+        docNumber: '048094***721',
+        issuer: 'Cục Cảnh sát QLHC về TTXH',
+        issuedDate: '2023-02-18',
+        expiryDate: '',
+        verified: true
+      },
+      {
+        id: 'cred-t3-2',
+        docType: 'judicial',
+        title: 'Xác nhận nhân thân VNeID mức 2',
+        docNumber: 'VNEID-ĐN-9023',
+        issuer: 'Công an Quận Sơn Trà, TP. Đà Nẵng',
+        issuedDate: '2026-03-01',
+        expiryDate: '',
+        verified: true
+      },
+      {
+        id: 'cred-t3-3',
+        docType: 'safety_card',
+        title: 'Thẻ An toàn điện & Thiết bị áp lực gas R32',
+        docNumber: 'ATĐ-ĐN-6392',
+        issuer: 'Sở LĐ-TB&XH TP. Đà Nẵng',
+        issuedDate: '2025-09-20',
+        expiryDate: '2027-09-20',
+        verified: true
+      },
+      {
+        id: 'cred-t3-4',
+        docType: 'vocational',
+        title: 'Chứng nhận Kỹ thuật viên Ủy quyền Daikin / Panasonic',
+        docNumber: 'DK-PRO-2024-88',
+        issuer: 'Daikin Air Conditioning Vietnam',
+        issuedDate: '2024-04-12',
+        expiryDate: '',
+        verified: true
+      }
+    ],
     operatingAreas: ['Sơn Trà', 'Hải Châu', 'Ngũ Hành Sơn', 'Liên Chiểu']
   },
   {
@@ -232,7 +355,38 @@ export const INITIAL_TECHNICIANS = [
     completedJobs: 1950,
     estimatedEarnings: 38400000,
     avatar: 'https://images.unsplash.com/photo-1522075469751-3a6694fb2f61?auto=format&fit=crop&w=300&q=80',
-    certificates: ['Chứng chỉ mở khóa chuyên nghiệp', 'Chứng nhận an toàn bảo mật cơ khí'],
+    certificates: [
+      {
+        id: 'cred-t4-1',
+        docType: 'identity',
+        title: 'CCCD gắn chip 2 mặt',
+        docNumber: '048089***614',
+        issuer: 'Cục Cảnh sát QLHC về TTXH',
+        issuedDate: '2022-10-05',
+        expiryDate: '',
+        verified: true
+      },
+      {
+        id: 'cred-t4-2',
+        docType: 'judicial',
+        title: 'Phiếu Lý lịch tư pháp số 1 (Đặc thù ngành Khóa)',
+        docNumber: 'LLTP-ĐN-2026-0094',
+        issuer: 'Sở Tư pháp TP. Đà Nẵng',
+        issuedDate: '2026-01-25',
+        expiryDate: '',
+        verified: true
+      },
+      {
+        id: 'cred-t4-3',
+        docType: 'vocational',
+        title: 'Biên bản sát hạch Khóa điện tử & Bản lề thủy lực bậc cao',
+        docNumber: 'RDX-SKILL-2025-19',
+        issuer: 'Hội đồng Kỹ thuật RADIX Đà Nẵng',
+        issuedDate: '2025-05-18',
+        expiryDate: '',
+        verified: true
+      }
+    ],
     operatingAreas: ['Thanh Khê', 'Hải Châu', 'Liên Chiểu', 'Cẩm Lệ']
   },
   {
@@ -254,7 +408,48 @@ export const INITIAL_TECHNICIANS = [
     completedJobs: 70,
     estimatedEarnings: 8500000,
     avatar: 'https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?auto=format&fit=crop&w=300&q=80',
-    certificates: ['Bằng trung cấp xây dựng', 'Chứng chỉ thợ màng chống thấm'],
+    certificates: [
+      {
+        id: 'cred-t5-1',
+        docType: 'identity',
+        title: 'CCCD gắn chip 2 mặt',
+        docNumber: '048097***205',
+        issuer: 'Cục Cảnh sát QLHC về TTXH',
+        issuedDate: '2023-07-22',
+        expiryDate: '',
+        verified: false
+      },
+      {
+        id: 'cred-t5-2',
+        docType: 'judicial',
+        title: 'Giấy xác nhận hạnh kiểm cư trú',
+        docNumber: 'XNHK-LC-2026-312',
+        issuer: 'Công an Phường Hòa Minh, Quận Liên Chiểu',
+        issuedDate: '2026-10-02',
+        expiryDate: '',
+        verified: false
+      },
+      {
+        id: 'cred-t5-3',
+        docType: 'safety_card',
+        title: 'Thẻ An toàn làm việc trên cao (Nhóm 3)',
+        docNumber: 'AT-CA-2026-441',
+        issuer: 'Trung tâm Huấn luyện ATVSLĐ Đà Nẵng',
+        issuedDate: '2026-08-15',
+        expiryDate: '2028-08-15',
+        verified: false
+      },
+      {
+        id: 'cred-t5-4',
+        docType: 'vocational',
+        title: 'Bằng Trung cấp Xây dựng & Thi công màng Sika',
+        docNumber: 'TC-XD-4091',
+        issuer: 'Trường Cao đẳng Nghề Đà Nẵng',
+        issuedDate: '2022-06-20',
+        expiryDate: '',
+        verified: false
+      }
+    ],
     operatingAreas: ['Liên Chiểu', 'Thanh Khê', 'Hải Châu']
   },
   {
@@ -272,11 +467,32 @@ export const INITIAL_TECHNICIANS = [
     acceptanceRate: 75,
     isAvailable: false,
     approvalStatus: 'rejected',
-    rejectionReason: 'Thiếu bản sao công chứng bằng cấp chuyên môn và lý lịch tư pháp chưa hoàn thiện.',
+    rejectionReason: 'Thẻ An toàn điện Nhóm 3 đã quá hạn 24 tháng (hết hạn 03/2025) và chưa bổ sung Phiếu Lý lịch tư pháp số 1.',
     completedJobs: 18,
     estimatedEarnings: 2100000,
     avatar: 'https://images.unsplash.com/photo-1492562080023-ab3db95bfbce?auto=format&fit=crop&w=300&q=80',
-    certificates: ['Chứng chỉ sơ cấp ngắn hạn'],
+    certificates: [
+      {
+        id: 'cred-t6-1',
+        docType: 'identity',
+        title: 'CCCD gắn chip 2 mặt',
+        docNumber: '048099***518',
+        issuer: 'Cục Cảnh sát QLHC về TTXH',
+        issuedDate: '2023-11-04',
+        expiryDate: '',
+        verified: true
+      },
+      {
+        id: 'cred-t6-2',
+        docType: 'safety_card',
+        title: 'Thẻ An toàn điện Nhóm 3 — Bậc 2/5',
+        docNumber: 'ATĐ-2023-109',
+        issuer: 'Trung tâm Huấn luyện ATVSLĐ',
+        issuedDate: '2023-03-10',
+        expiryDate: '2025-03-10',
+        verified: false
+      }
+    ],
     operatingAreas: ['Cẩm Lệ']
   }
 ];
@@ -288,7 +504,7 @@ export const INITIAL_ORDERS = [
     customerId: 'usr-client-1',
     customerName: 'Phan Quốc Huy',
     customerPhone: '0912 345 678',
-    customerAddress: '88 Lê Lợi, Phường Bến Nghé, Quận 1, TP.HCM',
+    customerAddress: '88 Nguyễn Văn Linh, Phường Nam Dương, Quận Hải Châu, TP. Đà Nẵng',
     categoryCode: 'electric',
     categoryName: 'Sửa điện dân dụng',
     serviceTitle: 'Chập cầu dao tổng tầng 2 & Mất điện ổ cắm bếp',
@@ -315,7 +531,7 @@ export const INITIAL_ORDERS = [
     customerId: 'usr-client-1',
     customerName: 'Phan Quốc Huy',
     customerPhone: '0912 345 678',
-    customerAddress: '88 Lê Lợi, Phường Bến Nghé, Quận 1, TP.HCM',
+    customerAddress: '156 Bạch Đằng, Phường Hải Châu I, Quận Hải Châu, TP. Đà Nẵng',
     categoryCode: 'hvac',
     categoryName: 'Điện lạnh & Điều hòa',
     serviceTitle: 'Vệ sinh 2 máy lạnh Daikin Inverter & Nạp thêm gas',
@@ -342,7 +558,7 @@ export const INITIAL_ORDERS = [
     customerId: 'usr-client-1',
     customerName: 'Phan Quốc Huy',
     customerPhone: '0912 345 678',
-    customerAddress: '88 Lê Lợi, Phường Bến Nghé, Quận 1, TP.HCM',
+    customerAddress: '42 Võ Nguyên Giáp, Phường Phước Mỹ, Quận Sơn Trà, TP. Đà Nẵng',
     categoryCode: 'plumbing',
     categoryName: 'Sửa ống nước & Bơm',
     serviceTitle: 'Thông tắc bồn rửa chén & Dò rỉ van nước cấp',
@@ -369,7 +585,7 @@ export const INITIAL_ORDERS = [
     customerId: 'usr-client-2',
     customerName: 'Lê Minh Hằng',
     customerPhone: '0938 123 789',
-    customerAddress: '230 Pasteur, Quận 3, TP.HCM',
+    customerAddress: '210 Điện Biên Phủ, Phường Chính Gián, Quận Thanh Khê, TP. Đà Nẵng',
     categoryCode: 'locksmith',
     categoryName: 'Khóa cửa & Bản lề kính',
     serviceTitle: 'Kẹt chìa khóa chống trộm cửa cuốn',
@@ -405,7 +621,7 @@ export const INITIAL_CHATS = {
       id: 'msg-2',
       senderId: 'usr-tech-1',
       senderName: 'Thợ Tuấn',
-      text: 'Chào bạn Huy! Mình vừa nhận đơn và đang di chuyển từ góc ngã 4 Hai Bà Trưng sang Lê Lợi đây rồi. Tầm 10 phút nữa mình có mặt nhé.',
+      text: 'Chào bạn Huy! Mình vừa nhận đơn và đang di chuyển từ trạm Hải Châu dọc đường Nguyễn Văn Linh qua nhà bạn đây rồi. Tầm 10 phút nữa mình có mặt nhé.',
       timestamp: '17:52'
     },
     {
@@ -419,7 +635,7 @@ export const INITIAL_CHATS = {
       id: 'msg-4',
       senderId: 'usr-client-1',
       senderName: 'Phan Quốc Huy',
-      text: 'Dạ em vừa ngắt cầu dao tổng rồi anh. Em ở số 88 Lê Lợi cửa cuốn màu ghi ạ.',
+      text: 'Dạ em vừa ngắt cầu dao tổng rồi anh. Em ở số 88 Nguyễn Văn Linh cửa cuốn màu ghi ạ.',
       timestamp: '17:54'
     }
   ]

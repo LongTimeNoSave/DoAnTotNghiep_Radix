@@ -1,12 +1,25 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
-import { matchTechniciansForCategory } from '../../services/mockApi';
+import {
+  matchTechniciansForCategory,
+  resolveDaNangCoords,
+  reverseGeocodeDaNang
+} from '../../services/mockApi';
+import { backendApi, mapTechnicianFromApi } from '../../services/backendApi';
 import { RatingStars } from '../../components/common/RatingStars';
 import { Modal } from '../../components/common/Modal';
+import { AutoDispatchModal } from '../../components/common/AutoDispatchModal';
+import { DaNangDispatchMap } from '../../components/common/DaNangDispatchMap';
+import {
+  normalizeCertificatesList,
+  evaluateWorkerCompliance
+} from '../../utils/credentialUtils';
 import {
   Sparkles,
+  Radar,
+  LocateFixed,
   MapPin,
   Clock,
   Calendar,
@@ -22,18 +35,28 @@ import {
   TrendingUp,
   Award,
   ChevronRight,
-  Info,
+  Search,
+  X,
   Heart
 } from 'lucide-react';
 
 export const RequestMatching = () => {
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
-  const { categories, technicians, algorithmWeights, createOrder, isFavoriteTech, toggleFavoriteTech } = useApp();
-  const { currentUser } = useAuth();
+  const {
+    categories,
+    technicians,
+    algorithmWeights,
+    createOrder,
+    autoDispatchOrder,
+    isFavoriteTech,
+    toggleFavoriteTech,
+    isBackendOnline
+  } = useApp();
+  const { currentUser, isAuthenticated, role } = useAuth();
 
-  const initialCat = searchParams.get('cat') || 'electric';
-  const initialAddr = searchParams.get('addr') || (currentUser?.address || '88 Lê Lợi, Phường Bến Nghé, Quận 1, TP.HCM');
+  const initialCat = searchParams.get('cat') || searchParams.get('category') || 'electric';
+  const initialAddr = searchParams.get('addr') || (currentUser?.address || 'Đường Nguyễn Văn Linh, Quận Hải Châu, TP. Đà Nẵng');
   const initialUrgency = searchParams.get('urgency') || 'immediate';
 
   const [categoryCode, setCategoryCode] = useState(initialCat);
@@ -42,32 +65,157 @@ export const RequestMatching = () => {
   const [customerAddress, setCustomerAddress] = useState(initialAddr);
   const [urgency, setUrgency] = useState(initialUrgency);
   const [scheduledDateTime, setScheduledDateTime] = useState('2026-11-20T19:30');
+  const [techSearchQuery, setTechSearchQuery] = useState('');
 
-  // Trạng thái tìm kiếm
-  const [hasSearched, setHasSearched] = useState(true);
+  // Trạng thái tìm kiếm & quét thuật toán
+  const [isScanning, setIsScanning] = useState(false);
   const [matchedList, setMatchedList] = useState([]);
   const [selectedTech, setSelectedTech] = useState(null);
   const [isConfirmModalOpen, setIsConfirmModalOpen] = useState(false);
+  const [isAutoDispatchOpen, setIsAutoDispatchOpen] = useState(false);
+  const autoTriggeredRef = useRef(false);
 
   // Danh mục hiện tại
   const currentCategory = categories.find(c => c.code === categoryCode) || categories[0];
 
-  // Tính toán đề xuất thợ
-  useEffect(() => {
-    const results = matchTechniciansForCategory(technicians, categoryCode, algorithmWeights);
-    setMatchedList(results);
-  }, [categoryCode, technicians, algorithmWeights]);
+  const runMatchingEngine = async (catCode, addr) => {
+    const coords = resolveDaNangCoords(addr);
+    if (isBackendOnline) {
+      try {
+        const res = await backendApi.recommendTechnicians({
+          category_code: catCode,
+          latitude: coords.lat,
+          longitude: coords.lng,
+        });
+        if (Array.isArray(res?.results)) {
+          setMatchedList(res.results.map(mapTechnicianFromApi));
+          return;
+        }
+      } catch {
+        /* fallback sang tính toán client nếu lỗi mạng */
+      }
+    }
+    const localResults = matchTechniciansForCategory(
+      technicians,
+      catCode,
+      algorithmWeights,
+      addr
+    );
+    setMatchedList(localResults);
+  };
 
-  const handleSearchSubmit = (e) => {
+  // Đồng bộ lại danh mục nếu người dùng bấm gợi ý từ AI Chatbot khi đang ở sẵn trang /matching
+  useEffect(() => {
+    const urlCat = searchParams.get('cat') || searchParams.get('category');
+    if (urlCat && urlCat !== categoryCode) {
+      setCategoryCode(urlCat);
+    }
+  }, [searchParams]);
+
+  // Tính toán đề xuất thợ tự động khi đổi danh mục / trọng số / danh sách thợ
+  useEffect(() => {
+    runMatchingEngine(categoryCode, customerAddress);
+  }, [categoryCode, technicians, algorithmWeights, isBackendOnline]);
+
+  // Nếu bấm "Gọi thợ ngay" từ Trang chủ (?auto=1) -> kiểm tra xác thực trước khi bật Radar
+  useEffect(() => {
+    if (searchParams.get('auto') === '1' && !autoTriggeredRef.current) {
+      autoTriggeredRef.current = true;
+      const nextParams = new URLSearchParams(searchParams);
+      if (!isAuthenticated || role === 'guest') {
+        navigate(
+          `/login?redirect=${encodeURIComponent('/matching?' + nextParams.toString())}`,
+          { replace: true }
+        );
+        return;
+      }
+      setIsAutoDispatchOpen(true);
+      nextParams.delete('auto');
+      setSearchParams(nextParams, { replace: true });
+    }
+  }, [searchParams, setSearchParams, isAuthenticated, role, navigate]);
+
+  const handleGrabAutoDispatch = (e) => {
     e.preventDefault();
-    const results = matchTechniciansForCategory(technicians, categoryCode, algorithmWeights);
-    setMatchedList(results);
-    setHasSearched(true);
+    if (!isAuthenticated || role === 'guest') {
+      const target = `/matching?cat=${categoryCode}&addr=${encodeURIComponent(customerAddress)}&urgency=${urgency}&auto=1`;
+      navigate(`/login?redirect=${encodeURIComponent(target)}`);
+      return;
+    }
+    setIsAutoDispatchOpen(true);
+  };
+
+  const handleManualScan = async () => {
+    setIsScanning(true);
+    await runMatchingEngine(categoryCode, customerAddress);
+    setTimeout(() => setIsScanning(false), 250);
+  };
+
+  const handleUseRealGps = () => {
+    if ('geolocation' in navigator) {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const addr = reverseGeocodeDaNang(
+            pos.coords.latitude,
+            pos.coords.longitude
+          );
+          setCustomerAddress(addr);
+          runMatchingEngine(categoryCode, addr);
+        },
+        () => {
+          const fallback = 'Đường Bạch Đằng, Quận Hải Châu, TP. Đà Nẵng';
+          setCustomerAddress(fallback);
+          runMatchingEngine(categoryCode, fallback);
+        },
+        { timeout: 3500 }
+      );
+    } else {
+      setCustomerAddress('Đường Bạch Đằng, Quận Hải Châu, TP. Đà Nẵng');
+    }
+  };
+
+  const handleExecuteAutoDispatch = async () => {
+    const estimatedPriceText = currentCategory
+      ? `${currentCategory.minPrice.toLocaleString('vi-VN')} đ - ${currentCategory.maxPrice.toLocaleString('vi-VN')} đ`
+      : '150.000 đ - 450.000 đ';
+
+    await runMatchingEngine(categoryCode, customerAddress);
+
+    return autoDispatchOrder({
+      customerId: currentUser?.id || 'usr-client-1',
+      customerName: currentUser?.fullName || 'Khách hàng',
+      customerPhone: currentUser?.phone || '0912 345 678',
+      customerAddress,
+      categoryCode,
+      categoryName: currentCategory?.name || 'Sửa chữa tại nhà',
+      serviceTitle:
+        serviceTitle || `Gọi thợ nhanh: ${currentCategory?.name || 'Sửa chữa'}`,
+      description:
+        description ||
+        'Khách hàng bấm gọi thợ tự động — yêu cầu kiểm tra và xử lý theo bảng giá niêm yết.',
+      urgency,
+      scheduledTime:
+        urgency === 'immediate' ? 'Cấp tốc 15-30 phút' : scheduledDateTime,
+      estimatedPrice: estimatedPriceText,
+    });
   };
 
   const handleSelectTech = (tech) => {
+    if (!isAuthenticated || role === 'guest') {
+      const target = `/matching?cat=${categoryCode}&addr=${encodeURIComponent(customerAddress)}&urgency=${urgency}`;
+      navigate(`/login?redirect=${encodeURIComponent(target)}`);
+      return;
+    }
     setSelectedTech(tech);
     setIsConfirmModalOpen(true);
+  };
+
+  const handleToggleFavoriteGuarded = (techId) => {
+    if (!isAuthenticated || role === 'guest') {
+      navigate('/login?redirect=%2Fmatching');
+      return;
+    }
+    toggleFavoriteTech(techId);
   };
 
   const handleConfirmBooking = () => {
@@ -102,7 +250,7 @@ export const RequestMatching = () => {
       case 'electric': return <Zap className="w-4 h-4 text-amber-500" />;
       case 'plumbing': return <Droplets className="w-4 h-4 text-blue-500" />;
       case 'hvac': return <Wind className="w-4 h-4 text-cyan-500" />;
-      case 'appliances': return <Tv className="w-4 h-4 text-purple-500" />;
+      case 'appliances': return <Tv className="w-4 h-4 text-blue-600" />;
       case 'locksmith': return <Key className="w-4 h-4 text-emerald-500" />;
       case 'waterproofing': return <ShieldAlert className="w-4 h-4 text-rose-500" />;
       default: return <Zap className="w-4 h-4 text-blue-500" />;
@@ -112,31 +260,45 @@ export const RequestMatching = () => {
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
       {/* Header */}
-      <div>
-        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-50 text-blue-700 text-xs font-semibold mb-2">
-          <Sparkles className="w-3.5 h-3.5 text-blue-600" />
-          <span>Thuật toán GPS Proximity Dispatching</span>
+      <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-2xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div>
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-teal-50 border border-teal-200 text-teal-800 text-xs font-bold mb-2">
+            <Sparkles className="w-3.5 h-3.5 text-teal-600" />
+            <span>RADIX MATCHING ENGINE · TP. ĐÀ NẴNG</span>
+          </div>
+          <h1 className="text-2xl sm:text-3xl font-headline font-extrabold text-slate-900 tracking-tight">
+            Đăng yêu cầu &amp; Điều phối thợ tối ưu
+          </h1>
+          <p className="text-sm text-slate-600 mt-1">
+            Hệ thống xếp hạng thợ theo 4 tiêu chí: khoảng cách, điểm uy tín, tỷ lệ nhận việc và trạng thái sẵn sàng.
+          </p>
         </div>
-        <h1 className="text-2xl sm:text-3xl font-black text-zinc-900 tracking-tight">
-          Đăng yêu cầu &amp; Đề xuất thợ tối ưu
-        </h1>
-        <p className="text-sm text-zinc-600 mt-1">
-          Hệ thống phân tích khoảng cách, điểm uy tín, tỷ lệ nhận việc và tình trạng rảnh để ghép nối thợ tốt nhất.
-        </p>
+
+        <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
+          <span className="px-3 py-1.5 rounded-xl bg-blue-50 text-blue-800 border border-blue-100">
+            ⚡ Có mặt 15–30 phút
+          </span>
+          <span className="px-3 py-1.5 rounded-xl bg-teal-50 text-teal-800 border border-teal-100">
+            💰 Khảo sát 0đ
+          </span>
+          <span className="px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-100">
+            🛡️ Bảo hành 30 ngày
+          </span>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         {/* FORM ĐĂNG YÊU CẦU (Left 5 Cols) */}
-        <div className="lg:col-span-5 bg-white rounded-2xl p-6 border border-zinc-200 shadow-sm space-y-5">
-          <h2 className="text-base font-bold text-zinc-900 border-b border-zinc-100 pb-3 flex items-center justify-between">
+        <div className="lg:col-span-5 bg-white rounded-2xl p-6 border border-slate-200 shadow-sm space-y-5">
+          <h2 className="text-base font-bold text-slate-900 border-b border-slate-100 pb-3 flex items-center justify-between">
             <span>Thông tin sự cố &amp; Địa điểm</span>
-            <span className="text-xs font-normal text-zinc-400">Bước 1/2</span>
+            <span className="text-xs font-normal text-slate-400">Bước 1/2</span>
           </h2>
 
-          <form onSubmit={handleSearchSubmit} className="space-y-4">
+          <form onSubmit={handleGrabAutoDispatch} className="space-y-4">
             {/* Chọn danh mục */}
             <div>
-              <label className="block text-xs font-semibold text-zinc-700 uppercase tracking-wide mb-1.5">
+              <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wide mb-1.5">
                 Nhóm dịch vụ cần sửa *
               </label>
               <div className="grid grid-cols-2 gap-2">
@@ -148,7 +310,7 @@ export const RequestMatching = () => {
                     className={`p-2.5 rounded-xl border text-left flex items-center gap-2 transition-all ${
                       categoryCode === c.code
                         ? 'border-blue-600 bg-blue-50 text-blue-900 font-bold'
-                        : 'border-zinc-200 hover:bg-zinc-50 text-zinc-700'
+                        : 'border-slate-200 hover:bg-slate-50 text-slate-700'
                     }`}
                   >
                     {getCatIcon(c.code)}
@@ -175,7 +337,7 @@ export const RequestMatching = () => {
 
             {/* Tiêu đề ngắn gọn */}
             <div>
-              <label className="block text-xs font-semibold text-zinc-700 uppercase tracking-wide mb-1.5">
+              <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wide mb-1.5">
                 Tiêu đề sự cố
               </label>
               <input
@@ -183,13 +345,13 @@ export const RequestMatching = () => {
                 value={serviceTitle}
                 onChange={(e) => setServiceTitle(e.target.value)}
                 placeholder="Ví dụ: Chập aptomat tầng 2, mất điện ổ cắm"
-                className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-50 border border-zinc-300 text-sm text-zinc-900 focus:bg-white focus:border-blue-600 outline-none"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-300 text-sm text-slate-900 focus:bg-white focus:border-blue-600 outline-none"
               />
             </div>
 
             {/* Mô tả chi tiết */}
             <div>
-              <label className="block text-xs font-semibold text-zinc-700 uppercase tracking-wide mb-1.5">
+              <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wide mb-1.5">
                 Mô tả chi tiết tình trạng lỗi
               </label>
               <textarea
@@ -197,31 +359,40 @@ export const RequestMatching = () => {
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="Mô tả hiện tượng hư hỏng, loại thiết bị (ví dụ: máy lạnh Daikin 1.5HP bật không mát)..."
-                className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-50 border border-zinc-300 text-sm text-zinc-900 focus:bg-white focus:border-blue-600 outline-none resize-none"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-300 text-sm text-slate-900 focus:bg-white focus:border-blue-600 outline-none resize-none"
               ></textarea>
             </div>
 
             {/* Địa chỉ nhận thợ */}
             <div>
-              <label className="block text-xs font-semibold text-zinc-700 uppercase tracking-wide mb-1.5">
+              <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wide mb-1.5">
                 Địa chỉ có mặt *
               </label>
               <div className="relative">
-                <MapPin className="w-4 h-4 text-zinc-400 absolute left-3 top-3" />
+                <MapPin className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
                 <input
                   type="text"
                   required
                   value={customerAddress}
                   onChange={(e) => setCustomerAddress(e.target.value)}
                   placeholder="Số nhà, tên đường, phường, quận..."
-                  className="w-full pl-9 pr-3.5 py-2.5 rounded-xl bg-zinc-50 border border-zinc-300 text-sm text-zinc-900 focus:bg-white focus:border-blue-600 outline-none"
+                  className="w-full pl-9 pr-16 py-2.5 rounded-xl bg-slate-50 border border-slate-300 text-sm text-slate-900 focus:bg-white focus:border-blue-600 outline-none"
                 />
+                <button
+                  type="button"
+                  onClick={handleUseRealGps}
+                  title="Lấy tọa độ GPS hiện tại"
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 px-2 py-1 rounded-lg bg-teal-50 hover:bg-teal-100 text-teal-700 text-[11px] font-bold flex items-center gap-1 transition-colors"
+                >
+                  <LocateFixed className="w-3 h-3" />
+                  <span>GPS</span>
+                </button>
               </div>
             </div>
 
             {/* Mức độ khẩn cấp */}
             <div>
-              <label className="block text-xs font-semibold text-zinc-700 uppercase tracking-wide mb-1.5">
+              <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wide mb-1.5">
                 Mốc thời gian mong muốn
               </label>
               <div className="grid grid-cols-2 gap-2 mb-2">
@@ -231,7 +402,7 @@ export const RequestMatching = () => {
                   className={`py-2 px-3 rounded-lg text-xs font-semibold border flex items-center justify-center gap-1.5 transition-colors ${
                     urgency === 'immediate'
                       ? 'bg-blue-600 border-blue-600 text-white'
-                      : 'bg-zinc-50 border-zinc-200 text-zinc-700 hover:bg-zinc-100'
+                      : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
                   }`}
                 >
                   <Clock className="w-3.5 h-3.5" />
@@ -244,7 +415,7 @@ export const RequestMatching = () => {
                   className={`py-2 px-3 rounded-lg text-xs font-semibold border flex items-center justify-center gap-1.5 transition-colors ${
                     urgency === 'scheduled'
                       ? 'bg-blue-600 border-blue-600 text-white'
-                      : 'bg-zinc-50 border-zinc-200 text-zinc-700 hover:bg-zinc-100'
+                      : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
                   }`}
                 >
                   <Calendar className="w-3.5 h-3.5" />
@@ -257,49 +428,111 @@ export const RequestMatching = () => {
                   type="datetime-local"
                   value={scheduledDateTime}
                   onChange={(e) => setScheduledDateTime(e.target.value)}
-                  className="w-full px-3.5 py-2 rounded-xl bg-zinc-50 border border-zinc-300 text-xs text-zinc-900 focus:bg-white focus:border-blue-600 outline-none"
+                  className="w-full px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-300 text-xs text-slate-900 focus:bg-white focus:border-blue-600 outline-none"
                 />
               )}
             </div>
 
-            <button
-              type="submit"
-              className="w-full py-3 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm transition-colors shadow-sm flex items-center justify-center gap-2 mt-2"
-            >
-              <Sparkles className="w-4 h-4" />
-              <span>Chạy thuật toán Matching &amp; Đề xuất thợ</span>
-            </button>
+            <div className="space-y-2.5 pt-2">
+              <button
+                type="submit"
+                className="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-blue-700 to-teal-600 hover:from-blue-800 hover:to-teal-700 active:scale-[0.99] text-white font-bold text-sm transition-all shadow-md shadow-blue-700/20 flex items-center justify-center gap-2"
+              >
+                <Radar className="w-4 h-4" />
+                <span>Gọi thợ ngay — Tự động ghép thợ gần nhất</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={isScanning}
+                onClick={handleManualScan}
+                className="w-full py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 disabled:opacity-70 text-slate-700 font-semibold text-xs transition-colors flex items-center justify-center gap-1.5"
+              >
+                <Sparkles className={`w-3.5 h-3.5 text-blue-700 ${isScanning ? 'animate-spin' : ''}`} />
+                <span>
+                  {isScanning
+                    ? 'Đang quét tọa độ & cập nhật danh sách...'
+                    : 'Hoặc quét lại để tự chọn thợ ở danh sách bên phải'}
+                </span>
+              </button>
+            </div>
           </form>
         </div>
 
         {/* DANH SÁCH THỢ ĐỀ XUẤT THEO MATCHING SCORE (Right 7 Cols) */}
         <div className="lg:col-span-7 space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-base font-bold text-zinc-900 flex items-center gap-2">
-              <span>Danh sách thợ được xếp hạng theo thuật toán</span>
-              <span className="text-xs font-mono font-bold text-blue-700 bg-blue-100 px-2 py-0.5 rounded-full">
-                {matchedList.length} thợ phù hợp
-              </span>
-            </h2>
-            <div className="text-xs text-zinc-500 hidden sm:flex items-center gap-1">
-              <Info className="w-3.5 h-3.5" />
-              <span>Điểm = w1(Cự ly) + w2(Sao) + w3(Nhận việc) + w4(Rảnh)</span>
-            </div>
-          </div>
+          <DaNangDispatchMap
+            customerAddress={customerAddress}
+            onChangeAddress={(addr) => {
+              setCustomerAddress(addr);
+              runMatchingEngine(categoryCode, addr);
+            }}
+            matchedTechnicians={matchedList}
+            onSelectTechnician={handleSelectTech}
+          />
 
-          {matchedList.length === 0 ? (
-            <div className="bg-white rounded-2xl p-12 text-center border border-zinc-200 space-y-3">
-              <p className="text-zinc-500 text-sm">Hiện tại chưa có kỹ thuật viên được duyệt cho danh mục này.</p>
-              <button
-                type="button"
-                onClick={() => setCategoryCode('electric')}
-                className="px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-semibold"
-              >
-                Xem danh mục Điện dân dụng
-              </button>
-            </div>
-          ) : (
-            matchedList.map((tech, idx) => {
+          {(() => {
+            const q = techSearchQuery.toLowerCase().trim();
+            const displayedMatchedList = matchedList.filter((tech) => {
+              if (!q) return true;
+              return (
+                tech.fullName.toLowerCase().includes(q) ||
+                tech.specialty.toLowerCase().includes(q) ||
+                tech.address.toLowerCase().includes(q)
+              );
+            });
+
+            return (
+              <>
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <h2 className="text-base font-bold text-slate-900 flex items-center gap-2 flex-wrap">
+                    <span>Danh sách thợ được xếp hạng</span>
+                    <span className="text-xs font-mono font-bold text-blue-700 bg-blue-100 px-2.5 py-0.5 rounded-full whitespace-nowrap">
+                      {displayedMatchedList.length} thợ phù hợp
+                    </span>
+                  </h2>
+
+                  <div className="relative w-full sm:w-64">
+                    <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={techSearchQuery}
+                      onChange={(e) => setTechSearchQuery(e.target.value)}
+                      placeholder="Tìm nhanh theo tên thợ..."
+                      className="w-full pl-9 pr-8 py-2 rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-blue-600 text-xs text-slate-900"
+                    />
+                    {techSearchQuery && (
+                      <button
+                        type="button"
+                        onClick={() => setTechSearchQuery('')}
+                        aria-label="Xóa tìm kiếm"
+                        className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 rounded text-slate-400 hover:text-slate-700"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {displayedMatchedList.length === 0 ? (
+                  <div className="bg-white rounded-2xl p-12 text-center border border-slate-200 space-y-3">
+                    <p className="text-slate-500 text-sm">
+                      {techSearchQuery
+                        ? `Không tìm thấy kỹ thuật viên nào khớp với "${techSearchQuery}".`
+                        : 'Hiện tại chưa có kỹ thuật viên được duyệt cho danh mục này.'}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        techSearchQuery ? setTechSearchQuery('') : setCategoryCode('electric')
+                      }
+                      className="px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-semibold"
+                    >
+                      {techSearchQuery ? 'Xóa tìm kiếm' : 'Xem danh mục Điện dân dụng'}
+                    </button>
+                  </div>
+                ) : (
+                  displayedMatchedList.map((tech, idx) => {
               const isBestMatch = idx === 0;
 
               return (
@@ -308,16 +541,16 @@ export const RequestMatching = () => {
                   className={`bg-white rounded-2xl p-5 border transition-all ${
                     isBestMatch
                       ? 'border-blue-500 shadow-md ring-1 ring-blue-500/20'
-                      : 'border-zinc-200 hover:border-zinc-300 shadow-2xs'
+                      : 'border-slate-200 hover:border-slate-300 shadow-2xs'
                   }`}
                 >
-                  <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-zinc-100">
+                  <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-slate-100">
                     <div className="flex items-center gap-3.5">
                       <div className="relative">
                         <img
                           src={tech.avatar}
                           alt={tech.fullName}
-                          className="w-14 h-14 rounded-xl object-cover border border-zinc-200"
+                          className="w-14 h-14 rounded-xl object-cover border border-slate-200"
                         />
                         {tech.isAvailable && (
                           <span className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-emerald-500 border-2 border-white" title="Đang rảnh"></span>
@@ -326,7 +559,7 @@ export const RequestMatching = () => {
 
                       <div>
                         <div className="flex items-center gap-2">
-                          <h3 className="text-base font-bold text-zinc-900">{tech.fullName}</h3>
+                          <h3 className="text-base font-bold text-slate-900">{tech.fullName}</h3>
                           {isBestMatch && (
                             <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-blue-600 text-white uppercase tracking-wider flex items-center gap-1">
                               <Award className="w-3 h-3" />
@@ -335,8 +568,8 @@ export const RequestMatching = () => {
                           )}
                         </div>
                         <p className="text-xs text-blue-600 font-medium">{tech.specialty}</p>
-                        <p className="text-[11px] text-zinc-500 flex items-center gap-1 mt-0.5">
-                          <MapPin className="w-3.5 h-3.5 text-zinc-400" />
+                        <p className="text-[11px] text-slate-500 flex items-center gap-1 mt-0.5">
+                          <MapPin className="w-3.5 h-3.5 text-slate-400" />
                           <span>{tech.address}</span>
                         </p>
                       </div>
@@ -346,12 +579,12 @@ export const RequestMatching = () => {
                     <div className="flex items-center gap-2 w-full sm:w-auto justify-between sm:justify-end">
                       <button
                         type="button"
-                        onClick={() => toggleFavoriteTech(tech.id)}
+                        onClick={() => handleToggleFavoriteGuarded(tech.id)}
                         title={isFavoriteTech(tech.id) ? 'Bỏ lưu thợ yêu thích' : 'Lưu thợ yêu thích'}
                         className={`p-2.5 rounded-xl border transition-colors ${
                           isFavoriteTech(tech.id)
                             ? 'bg-rose-50 border-rose-200 text-rose-600'
-                            : 'bg-zinc-50 border-zinc-200 text-zinc-400 hover:text-rose-500 hover:bg-rose-50'
+                            : 'bg-slate-50 border-slate-200 text-slate-400 hover:text-rose-500 hover:bg-rose-50'
                         }`}
                       >
                         <Heart className={`w-4 h-4 ${isFavoriteTech(tech.id) ? 'fill-rose-500' : ''}`} />
@@ -369,46 +602,61 @@ export const RequestMatching = () => {
 
                   {/* 4 Metric Columns */}
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-3.5 text-xs">
-                    <div className="p-2 rounded-lg bg-zinc-50 border border-zinc-100">
-                      <span className="text-[10px] text-zinc-400 block uppercase font-medium">Khoảng cách</span>
-                      <strong className="text-zinc-800 font-mono text-xs">{tech.distanceKm} km</strong>
+                    <div className="p-2 rounded-lg bg-slate-50 border border-slate-100">
+                      <span className="text-[10px] text-slate-400 block uppercase font-medium">Khoảng cách</span>
+                      <strong className="text-slate-800 font-mono text-xs">{tech.distanceKm} km</strong>
                     </div>
 
-                    <div className="p-2 rounded-lg bg-zinc-50 border border-zinc-100">
-                      <span className="text-[10px] text-zinc-400 block uppercase font-medium">Đánh giá</span>
+                    <div className="p-2 rounded-lg bg-slate-50 border border-slate-100">
+                      <span className="text-[10px] text-slate-400 block uppercase font-medium">Đánh giá</span>
                       <div className="flex items-center gap-1">
                         <RatingStars rating={tech.rating} size="xs" />
-                        <span className="text-zinc-500 text-[11px]">({tech.reviewsCount})</span>
+                        <span className="text-slate-500 text-[11px]">({tech.reviewsCount})</span>
                       </div>
                     </div>
 
-                    <div className="p-2 rounded-lg bg-zinc-50 border border-zinc-100">
-                      <span className="text-[10px] text-zinc-400 block uppercase font-medium">Tỷ lệ nhận việc</span>
+                    <div className="p-2 rounded-lg bg-slate-50 border border-slate-100">
+                      <span className="text-[10px] text-slate-400 block uppercase font-medium">Tỷ lệ nhận việc</span>
                       <strong className="text-emerald-600 font-mono text-xs">{tech.acceptanceRate}%</strong>
                     </div>
 
-                    <div className="p-2 rounded-lg bg-zinc-50 border border-zinc-100">
-                      <span className="text-[10px] text-zinc-400 block uppercase font-medium">Trạng thái</span>
-                      <span className={`text-[11px] font-semibold ${tech.isAvailable ? 'text-emerald-700' : 'text-zinc-500'}`}>
+                    <div className="p-2 rounded-lg bg-slate-50 border border-slate-100">
+                      <span className="text-[10px] text-slate-400 block uppercase font-medium">Trạng thái</span>
+                      <span className={`text-[11px] font-semibold ${tech.isAvailable ? 'text-emerald-700' : 'text-slate-500'}`}>
                         {tech.isAvailable ? '● Sẵn sàng' : '○ Đang bận'}
                       </span>
                     </div>
                   </div>
 
-                  {/* Certificates / Highlights */}
-                  {tech.certificates && tech.certificates.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5 pt-3">
-                      {tech.certificates.map((cert, cIdx) => (
-                        <span key={cIdx} className="px-2 py-0.5 rounded bg-zinc-100 text-zinc-600 text-[10px] font-medium">
-                          ✓ {cert}
-                        </span>
-                      ))}
-                    </div>
-                  )}
+                  {/* Certificates / Legal Trust Highlights */}
+                  {tech.certificates && tech.certificates.length > 0 && (() => {
+                    const normCerts = normalizeCertificatesList(tech.certificates);
+                    const comp = evaluateWorkerCompliance(normCerts, tech.categoryCodes);
+                    return (
+                      <div className="flex flex-wrap gap-1.5 pt-3">
+                        {comp.hasIdentity && comp.hasJudicial && (
+                          <span className="px-2 py-0.5 rounded bg-teal-50 text-teal-800 border border-teal-200/70 text-[10px] font-semibold">
+                            🛡️ Đã xác minh CCCD &amp; Lý lịch tư pháp
+                          </span>
+                        )}
+                        {normCerts
+                          .filter((c) => c.docType === 'safety_card' || c.docType === 'vocational')
+                          .slice(0, 2)
+                          .map((cert) => (
+                            <span
+                              key={cert.id}
+                              className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-medium"
+                            >
+                              ✓ {cert.title}
+                            </span>
+                          ))}
+                      </div>
+                    );
+                  })()}
 
                   {/* Actions */}
-                  <div className="mt-4 pt-3 border-t border-zinc-100 flex items-center justify-between">
-                    <span className="text-xs text-zinc-500">
+                  <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between">
+                    <span className="text-xs text-slate-500">
                       Đã sửa thành công <strong>{tech.completedJobs}</strong> đơn hàng
                     </span>
 
@@ -425,6 +673,53 @@ export const RequestMatching = () => {
               );
             })
           )}
+              </>
+            );
+          })()}
+        </div>
+      </div>
+
+      {/* 5-STEP ORDER WORKFLOW TIMELINE (Stitch Reference Strip) */}
+      <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-2xs">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-5">
+          <h3 className="text-sm font-headline font-bold text-slate-900">
+            Quy trình xử lý đơn hàng &amp; Bảo hành khép kín RADIX
+          </h3>
+          <span className="text-xs font-medium text-teal-700">
+            Theo dõi trực tuyến theo thời gian thực tại mục Đơn hàng
+          </span>
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+          {[
+            { step: '01', title: 'Chờ xác nhận', desc: 'Tạo yêu cầu & ghép thợ' },
+            { step: '02', title: 'Đã nhận việc', desc: 'Thợ xác nhận & di chuyển' },
+            { step: '03', title: 'Đang thực hiện', desc: 'Kiểm tra & sửa đúng giá' },
+            { step: '04', title: 'Nghiệm thu', desc: 'Khách kiểm tra vận hành' },
+            { step: '05', title: 'Bảo hành 30 ngày', desc: 'Kích hoạt mã điện tử' }
+          ].map((item, i) => (
+            <div
+              key={item.step}
+              className={`p-3.5 rounded-xl border ${
+                i === 0
+                  ? 'bg-blue-50/70 border-blue-200'
+                  : 'bg-slate-50 border-slate-200/80'
+              }`}
+            >
+              <span
+                className={`inline-block font-mono text-[11px] font-bold px-2 py-0.5 rounded ${
+                  i === 0
+                    ? 'bg-blue-700 text-white'
+                    : i === 4
+                    ? 'bg-teal-600 text-white'
+                    : 'bg-slate-200 text-slate-700'
+                }`}
+              >
+                Bước {item.step}
+              </span>
+              <h4 className="text-xs font-bold text-slate-900 mt-2">{item.title}</h4>
+              <p className="text-[11px] text-slate-500 mt-0.5">{item.desc}</p>
+            </div>
+          ))}
         </div>
       </div>
 
@@ -437,16 +732,16 @@ export const RequestMatching = () => {
       >
         {selectedTech && (
           <div className="space-y-4">
-            <div className="p-3.5 bg-zinc-50 rounded-xl border border-zinc-200 flex items-center gap-3">
+            <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200 flex items-center gap-3">
               <img
                 src={selectedTech.avatar}
                 alt={selectedTech.fullName}
-                className="w-12 h-12 rounded-xl object-cover border border-zinc-200"
+                className="w-12 h-12 rounded-xl object-cover border border-slate-200"
               />
               <div>
-                <h4 className="text-sm font-bold text-zinc-900">{selectedTech.fullName}</h4>
+                <h4 className="text-sm font-bold text-slate-900">{selectedTech.fullName}</h4>
                 <p className="text-xs text-blue-600 font-medium">{selectedTech.specialty}</p>
-                <div className="flex items-center gap-2 text-[11px] text-zinc-500 mt-0.5">
+                <div className="flex items-center gap-2 text-[11px] text-slate-500 mt-0.5">
                   <span>Cách bạn: <strong>{selectedTech.distanceKm} km</strong></span>
                   <span>•</span>
                   <span>Đánh giá: <strong>{selectedTech.rating} ⭐</strong></span>
@@ -454,14 +749,14 @@ export const RequestMatching = () => {
               </div>
             </div>
 
-            <div className="space-y-2 text-xs text-zinc-600 bg-zinc-50 p-4 rounded-xl border border-zinc-200">
+            <div className="space-y-2 text-xs text-slate-600 bg-slate-50 p-4 rounded-xl border border-slate-200">
               <div className="flex justify-between">
                 <span>Dịch vụ:</span>
-                <strong className="text-zinc-900">{currentCategory.name}</strong>
+                <strong className="text-slate-900">{currentCategory.name}</strong>
               </div>
               <div className="flex justify-between">
                 <span>Địa chỉ phục vụ:</span>
-                <strong className="text-zinc-900 max-w-[65%] text-right truncate">{customerAddress}</strong>
+                <strong className="text-slate-900 max-w-[65%] text-right truncate">{customerAddress}</strong>
               </div>
               <div className="flex justify-between">
                 <span>Thời gian có mặt:</span>
@@ -469,15 +764,15 @@ export const RequestMatching = () => {
                   {urgency === 'immediate' ? 'Cấp tốc 15-30 phút' : scheduledDateTime}
                 </strong>
               </div>
-              <div className="flex justify-between pt-2 border-t border-zinc-200 text-sm">
-                <span className="font-semibold text-zinc-900">Khoảng giá dự kiến:</span>
+              <div className="flex justify-between pt-2 border-t border-slate-200 text-sm">
+                <span className="font-semibold text-slate-900">Khoảng giá dự kiến:</span>
                 <span className="font-bold font-mono text-blue-600">
                   {currentCategory.minPrice.toLocaleString('vi-VN')} đ – {currentCategory.maxPrice.toLocaleString('vi-VN')} đ
                 </span>
               </div>
             </div>
 
-            <p className="text-[11px] text-zinc-500 leading-relaxed">
+            <p className="text-[11px] text-slate-500 leading-relaxed">
               🛡️ <strong>Cam kết RADIX Care:</strong> Thợ đối chiếu bảng giá chuẩn của công ty trước khi sửa chữa. Sau khi hoàn thành, bạn kiểm tra nghiệm thu hài lòng mới xác nhận thanh toán và nhận bảo hành 30 ngày.
             </p>
 
@@ -485,7 +780,7 @@ export const RequestMatching = () => {
               <button
                 type="button"
                 onClick={() => setIsConfirmModalOpen(false)}
-                className="px-4 py-2.5 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-zinc-700 text-xs font-semibold transition-colors"
+                className="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors"
               >
                 Hủy bỏ
               </button>
@@ -500,6 +795,15 @@ export const RequestMatching = () => {
           </div>
         )}
       </Modal>
+
+      {/* MODAL ĐIỀU PHỐI TỰ ĐỘNG KIỂU GRAB (RADAR QUÉT & GHÉP THỢ TỨC THÌ) */}
+      <AutoDispatchModal
+        isOpen={isAutoDispatchOpen}
+        onClose={() => setIsAutoDispatchOpen(false)}
+        category={currentCategory}
+        customerAddress={customerAddress}
+        onCompleteDispatch={handleExecuteAutoDispatch}
+      />
     </div>
   );
 };

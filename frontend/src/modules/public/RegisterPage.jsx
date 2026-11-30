@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { Wrench, User, AlertCircle, CheckCircle2 } from 'lucide-react';
+import { useApp } from '../../context/AppContext';
+import { RadixLogo } from '../../components/common/RadixLogo';
+import { Wrench, User, AlertCircle, CheckCircle2, MapPin } from 'lucide-react';
 
 export const RegisterPage = () => {
   const [searchParams] = useSearchParams();
@@ -15,12 +17,14 @@ export const RegisterPage = () => {
     phone: '',
     password: '',
     confirmPassword: '',
-    address: 'Quận 1, TP. Hồ Chí Minh'
+    address: 'Quận Hải Châu, TP. Đà Nẵng'
   });
   const [error, setError] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
 
-  const { login } = useAuth();
+  const { registerUser } = useAuth();
+  const { upsertWorkerProfile, registerUserInAdminList } = useApp();
   const navigate = useNavigate();
 
   const handleChange = (e) => {
@@ -29,7 +33,7 @@ export const RegisterPage = () => {
     setError('');
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
 
@@ -43,61 +47,94 @@ export const RegisterPage = () => {
       return;
     }
 
-    if (formData.password.length < 6) {
-      setError('Mật khẩu phải có độ dài tối thiểu từ 6 ký tự.');
+    if (formData.password.length < 8) {
+      setError('Mật khẩu phải có độ dài tối thiểu từ 8 ký tự.');
       return;
     }
 
-    // Giả lập tạo tài khoản thành công
-    setIsSuccess(true);
+    setIsSubmitting(true);
+    const res = await registerUser({ ...formData, role });
+    setIsSubmitting(false);
 
+    if (!res.success) {
+      setError(res.error || 'Không thể đăng ký tài khoản, vui lòng kiểm tra lại.');
+      return;
+    }
+
+    registerUserInAdminList?.(res.user);
+    if (role === 'technician') {
+      upsertWorkerProfile?.({
+        id: res.user.id,
+        userId: res.user.id,
+        fullName: formData.fullName,
+        phone: formData.phone,
+        address: formData.address,
+        specialty: 'Kỹ thuật viên sửa chữa dân dụng',
+        experienceYears: 2,
+        categoryCodes: ['electric'],
+        operatingAreas: ['Hải Châu'],
+        certificates: [
+          {
+            id: 'cred-init-' + Date.now(),
+            docType: 'identity',
+            title: 'CCCD gắn chip 2 mặt (Khai báo khi đăng ký)',
+            docNumber: 'Chờ cập nhật số CCCD',
+            issuer: 'Cục Cảnh sát QLHC về TTXH',
+            issuedDate: new Date().toISOString().slice(0, 10),
+            expiryDate: '',
+            proofImageUrl:
+              'https://images.unsplash.com/photo-1581092918056-0c4c3acd3789?auto=format&fit=crop&w=900&q=80',
+            verified: false,
+          },
+        ],
+        approvalStatus: 'pending',
+      });
+    }
+
+    setIsSuccess(true);
     setTimeout(() => {
-      login(formData.username || formData.email, formData.password);
       if (role === 'technician') {
         navigate('/worker/profile');
       } else {
         navigate('/matching');
       }
-    }, 1500);
+    }, 1000);
   };
 
   return (
-    <div className="min-h-[calc(100vh-64px)] flex bg-zinc-50 text-zinc-900">
+    <div className="min-h-[calc(100vh-64px)] flex bg-slate-50 text-slate-900">
       {/* Banner trái */}
-      <div className="hidden lg:flex lg:w-1/2 bg-zinc-900 items-end p-12 relative overflow-hidden">
+      <div className="hidden lg:flex lg:w-1/2 bg-slate-900 items-end p-12 relative overflow-hidden">
         <img
-          src="/banner.jpg"
-          alt="RADIX Repair Banner"
-          className="absolute inset-0 w-full h-full object-cover object-center opacity-60"
+          src="https://images.unsplash.com/photo-1581092160607-ee22621dd758?auto=format&fit=crop&w=1200&q=80"
+          alt="Đăng ký hệ thống RADIX Repair Đà Nẵng"
+          className="absolute inset-0 w-full h-full object-cover object-center opacity-55"
         />
-        <div className="absolute inset-0 bg-gradient-to-t from-zinc-950 via-zinc-950/40 to-transparent"></div>
+        <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/50 to-transparent"></div>
         <div className="relative z-10 max-w-md text-white space-y-3">
-          <span className="px-3 py-1 rounded-full bg-blue-600/80 backdrop-blur-md text-xs font-semibold">
-            Đăng ký tài khoản hệ thống
+          <span className="px-3 py-1 rounded-full bg-teal-600/80 backdrop-blur-md text-xs font-semibold">
+            Đăng ký tài khoản hệ thống Đà Nẵng
           </span>
-          <h2 className="text-2xl font-bold tracking-tight leading-snug">
+          <h2 className="text-2xl font-headline font-bold tracking-tight leading-snug">
             {role === 'customer'
               ? 'Trải nghiệm dịch vụ gọi thợ sửa chữa gia đình an tâm, tiện lợi'
               : 'Gia nhập mạng lưới thợ lành nghề với thu nhập minh bạch và công việc ổn định'}
           </h2>
-          <p className="text-sm text-zinc-300 leading-relaxed">
+          <p className="text-sm text-slate-300 leading-relaxed">
             Hỗ trợ kết nối hai chiều: Khách hàng nhanh chóng tìm được thợ có tay nghề cao trong bán kính gần; Thợ dễ dàng tiếp nhận đơn và quản lý thu nhập.
           </p>
         </div>
       </div>
 
       {/* Cột phải: Form đăng ký */}
-      <div className="w-full lg:w-1/2 flex items-center justify-center p-6 sm:p-12 lg:p-16 bg-white border-l border-zinc-200 overflow-y-auto">
+      <div className="w-full lg:w-1/2 flex items-center justify-center p-6 sm:p-12 lg:p-16 bg-white border-l border-slate-200 overflow-y-auto">
         <div className="w-full max-w-md space-y-5 py-4">
           <div>
-            <div className="flex items-center gap-2 mb-3">
-              <div className="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center text-white">
-                <Wrench className="w-4 h-4" />
-              </div>
-              <span className="text-xl font-black tracking-tight text-zinc-900">RADIX</span>
+            <div className="mb-3">
+              <RadixLogo size={36} showSubtitle={false} />
             </div>
-            <h1 className="text-2xl font-bold tracking-tight text-zinc-900">Tạo tài khoản mới</h1>
-            <p className="text-sm text-zinc-500 mt-1">
+            <h1 className="text-2xl font-headline font-bold tracking-tight text-slate-900">Tạo tài khoản mới</h1>
+            <p className="text-sm text-slate-500 mt-1">
               Đã có tài khoản?{' '}
               <Link to="/login" className="text-blue-600 hover:underline font-semibold">
                 Đăng nhập ngay
@@ -107,7 +144,7 @@ export const RegisterPage = () => {
 
           {/* Chọn vai trò */}
           <div>
-            <label className="block text-xs font-semibold text-zinc-700 uppercase tracking-wide mb-2">
+            <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wide mb-2">
               Bạn tham gia với vai trò:
             </label>
             <div className="grid grid-cols-2 gap-3">
@@ -117,15 +154,15 @@ export const RegisterPage = () => {
                 className={`p-3 rounded-xl border text-left flex items-center gap-2.5 transition-all ${
                   role === 'customer'
                     ? 'border-blue-600 bg-blue-50/70 text-blue-900 ring-1 ring-blue-600'
-                    : 'border-zinc-200 hover:bg-zinc-50 text-zinc-700'
+                    : 'border-slate-200 hover:bg-slate-50 text-slate-700'
                 }`}
               >
-                <div className={`p-2 rounded-lg ${role === 'customer' ? 'bg-blue-600 text-white' : 'bg-zinc-100 text-zinc-500'}`}>
+                <div className={`p-2 rounded-lg ${role === 'customer' ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-500'}`}>
                   <User className="w-4 h-4" />
                 </div>
                 <div>
                   <div className="text-xs font-bold">Khách hàng</div>
-                  <div className="text-[11px] text-zinc-500">Cần tìm thợ sửa chữa</div>
+                  <div className="text-[11px] text-slate-500">Cần tìm thợ sửa chữa</div>
                 </div>
               </button>
 
@@ -135,15 +172,15 @@ export const RegisterPage = () => {
                 className={`p-3 rounded-xl border text-left flex items-center gap-2.5 transition-all ${
                   role === 'technician'
                     ? 'border-amber-600 bg-amber-50/70 text-amber-900 ring-1 ring-amber-600'
-                    : 'border-zinc-200 hover:bg-zinc-50 text-zinc-700'
+                    : 'border-slate-200 hover:bg-slate-50 text-slate-700'
                 }`}
               >
-                <div className={`p-2 rounded-lg ${role === 'technician' ? 'bg-amber-600 text-white' : 'bg-zinc-100 text-zinc-500'}`}>
+                <div className={`p-2 rounded-lg ${role === 'technician' ? 'bg-amber-600 text-white' : 'bg-slate-100 text-slate-500'}`}>
                   <Wrench className="w-4 h-4" />
                 </div>
                 <div>
                   <div className="text-xs font-bold">Thợ sửa chữa</div>
-                  <div className="text-[11px] text-zinc-500">Đối tác nhận việc</div>
+                  <div className="text-[11px] text-slate-500">Đối tác nhận việc</div>
                 </div>
               </button>
             </div>
@@ -167,7 +204,7 @@ export const RegisterPage = () => {
           ) : (
             <form onSubmit={handleSubmit} className="space-y-3.5">
               <div>
-                <label className="block text-xs font-semibold text-zinc-700 uppercase tracking-wide mb-1" htmlFor="fullName">
+                <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wide mb-1" htmlFor="fullName">
                   Họ và tên đầy đủ *
                 </label>
                 <input
@@ -178,13 +215,13 @@ export const RegisterPage = () => {
                   value={formData.fullName}
                   onChange={handleChange}
                   placeholder="Ví dụ: Nguyễn Văn An"
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-50 border border-zinc-300 text-sm text-zinc-900 focus:bg-white focus:border-blue-600 outline-none transition-colors"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-300 text-sm text-slate-900 focus:bg-white focus:border-blue-600 outline-none transition-colors"
                 />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-zinc-700 uppercase tracking-wide mb-1" htmlFor="email">
+                  <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wide mb-1" htmlFor="email">
                     Địa chỉ email *
                   </label>
                   <input
@@ -195,12 +232,12 @@ export const RegisterPage = () => {
                     value={formData.email}
                     onChange={handleChange}
                     placeholder="email@example.com"
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-50 border border-zinc-300 text-sm text-zinc-900 focus:bg-white focus:border-blue-600 outline-none transition-colors"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-300 text-sm text-slate-900 focus:bg-white focus:border-blue-600 outline-none transition-colors"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-zinc-700 uppercase tracking-wide mb-1" htmlFor="phone">
+                  <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wide mb-1" htmlFor="phone">
                     Số điện thoại *
                   </label>
                   <input
@@ -211,29 +248,49 @@ export const RegisterPage = () => {
                     value={formData.phone}
                     onChange={handleChange}
                     placeholder="0912 345 678"
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-50 border border-zinc-300 text-sm text-zinc-900 focus:bg-white focus:border-blue-600 outline-none transition-colors"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-300 text-sm text-slate-900 focus:bg-white focus:border-blue-600 outline-none transition-colors"
                   />
                 </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-zinc-700 uppercase tracking-wide mb-1" htmlFor="username">
-                  Tên đăng nhập
-                </label>
-                <input
-                  id="username"
-                  name="username"
-                  type="text"
-                  value={formData.username}
-                  onChange={handleChange}
-                  placeholder="nguyenvanan"
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-50 border border-zinc-300 text-sm text-zinc-900 focus:bg-white focus:border-blue-600 outline-none transition-colors"
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wide mb-1" htmlFor="username">
+                    Tên đăng nhập
+                  </label>
+                  <input
+                    id="username"
+                    name="username"
+                    type="text"
+                    value={formData.username}
+                    onChange={handleChange}
+                    placeholder="nguyenvanan"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-300 text-sm text-slate-900 focus:bg-white focus:border-blue-600 outline-none transition-colors"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wide mb-1" htmlFor="address">
+                    Khu vực tại Đà Nẵng
+                  </label>
+                  <div className="relative">
+                    <MapPin className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      id="address"
+                      name="address"
+                      type="text"
+                      value={formData.address}
+                      onChange={handleChange}
+                      placeholder="Quận Hải Châu, TP. Đà Nẵng"
+                      className="w-full pl-9 pr-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-300 text-sm text-slate-900 focus:bg-white focus:border-blue-600 outline-none transition-colors"
+                    />
+                  </div>
+                </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-zinc-700 uppercase tracking-wide mb-1" htmlFor="password">
+                  <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wide mb-1" htmlFor="password">
                     Mật khẩu *
                   </label>
                   <input
@@ -244,12 +301,12 @@ export const RegisterPage = () => {
                     value={formData.password}
                     onChange={handleChange}
                     placeholder="••••••••"
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-50 border border-zinc-300 text-sm text-zinc-900 focus:bg-white focus:border-blue-600 outline-none transition-colors"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-300 text-sm text-slate-900 focus:bg-white focus:border-blue-600 outline-none transition-colors"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-zinc-700 uppercase tracking-wide mb-1" htmlFor="confirmPassword">
+                  <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wide mb-1" htmlFor="confirmPassword">
                     Nhập lại mật khẩu *
                   </label>
                   <input
@@ -260,7 +317,7 @@ export const RegisterPage = () => {
                     value={formData.confirmPassword}
                     onChange={handleChange}
                     placeholder="••••••••"
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-50 border border-zinc-300 text-sm text-zinc-900 focus:bg-white focus:border-blue-600 outline-none transition-colors"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-300 text-sm text-slate-900 focus:bg-white focus:border-blue-600 outline-none transition-colors"
                   />
                 </div>
               </div>
@@ -273,14 +330,15 @@ export const RegisterPage = () => {
 
               <button
                 type="submit"
-                className="w-full py-3 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm transition-colors shadow-sm mt-3"
+                disabled={isSubmitting}
+                className="w-full py-3 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white font-semibold text-sm transition-colors shadow-sm mt-3"
               >
-                Đăng ký tài khoản
+                {isSubmitting ? 'Đang khởi tạo tài khoản...' : 'Đăng ký tài khoản'}
               </button>
             </form>
           )}
 
-          <p className="text-center text-zinc-400 text-xs pt-2">
+          <p className="text-center text-slate-400 text-xs pt-2">
             Bằng việc đăng ký, bạn đồng ý với Điều khoản dịch vụ và Chính sách bảo mật của RADIX Platform.
           </p>
         </div>

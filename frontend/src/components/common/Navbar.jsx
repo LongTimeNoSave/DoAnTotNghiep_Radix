@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { useApp } from '../../context/AppContext';
+import { RadixLogo } from './RadixLogo';
 import {
   Wrench,
   User,
@@ -17,9 +19,9 @@ import {
   AlertTriangle,
   UserCheck,
   Search,
-  Heart
+  Heart,
+  PhoneCall
 } from 'lucide-react';
-import { useApp } from '../../context/AppContext';
 
 export const Navbar = () => {
   const { currentUser, role, switchRole, logout, isAuthenticated } = useAuth();
@@ -31,6 +33,7 @@ export const Navbar = () => {
 
   const handleRoleChange = (newRole) => {
     switchRole(newRole);
+    setIsMobileMenuOpen(false);
     if (newRole === 'technician') {
       navigate('/worker/dashboard');
     } else if (newRole === 'admin') {
@@ -45,96 +48,92 @@ export const Navbar = () => {
   const isActive = (path) => location.pathname === path;
 
   return (
-    <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-zinc-200">
-      {/* Top Banner Demo Bar - Dành cho hội đồng chấm thi và demo tiện lợi */}
-      <div className="bg-zinc-900 text-zinc-300 px-4 py-1.5 text-xs flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800">
-        <div className="flex items-center gap-2">
-          <span className="flex h-2 w-2 rounded-full bg-emerald-400 animate-pulse"></span>
-          <span className="text-zinc-300 font-medium hidden sm:inline">Chế độ Demo Đồ án:</span>
-          <span className="text-white font-semibold">Chuyển đổi vai trò người dùng tức thì:</span>
-        </div>
+    <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200 shadow-2xs">
+      {/* Top Demo Role Switcher Bar */}
+      <div className="bg-slate-900 text-slate-300 px-4 py-1.5 text-xs border-b border-slate-800">
+        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <span className="flex h-2 w-2 rounded-full bg-teal-400 animate-pulse"></span>
+            <span className="text-slate-400 font-medium hidden sm:inline">
+              Chế độ Demo Đồ án:
+            </span>
+            <span className="text-white font-semibold">
+              Chuyển nhanh vai trò kiểm thử:
+            </span>
+          </div>
 
-        <div className="flex items-center gap-1.5 overflow-x-auto">
-          <button
-            type="button"
-            onClick={() => handleRoleChange('customer')}
-            className={`px-2.5 py-1 rounded text-xs font-medium transition-colors flex items-center gap-1 ${
-              role === 'customer'
-                ? 'bg-blue-600 text-white font-semibold'
-                : 'bg-zinc-800 hover:bg-zinc-700 text-zinc-300'
-            }`}
-          >
-            <User className="w-3.5 h-3.5" />
-            <span>Khách hàng</span>
-          </button>
+          <div className="flex items-center gap-1.5 overflow-x-auto">
+            <button
+              type="button"
+              onClick={() => handleRoleChange('customer')}
+              className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors flex items-center gap-1 whitespace-nowrap ${
+                role === 'customer'
+                  ? 'bg-blue-700 text-white font-semibold shadow-2xs'
+                  : 'bg-slate-800 hover:bg-slate-700 text-slate-300'
+              }`}
+            >
+              <User className="w-3.5 h-3.5" />
+              <span>Khách hàng</span>
+            </button>
 
-          <button
-            type="button"
-            onClick={() => handleRoleChange('technician')}
-            className={`px-2.5 py-1 rounded text-xs font-medium transition-colors flex items-center gap-1 ${
-              role === 'technician'
-                ? 'bg-amber-600 text-white font-semibold'
-                : 'bg-zinc-800 hover:bg-zinc-700 text-zinc-300'
-            }`}
-          >
-            <Wrench className="w-3.5 h-3.5" />
-            <span>Thợ sửa chữa</span>
-          </button>
+            <button
+              type="button"
+              onClick={() => handleRoleChange('technician')}
+              className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors flex items-center gap-1 whitespace-nowrap ${
+                role === 'technician'
+                  ? 'bg-teal-600 text-white font-semibold shadow-2xs'
+                  : 'bg-slate-800 hover:bg-slate-700 text-slate-300'
+              }`}
+            >
+              <Wrench className="w-3.5 h-3.5" />
+              <span>Thợ sửa chữa</span>
+            </button>
 
-          <button
-            type="button"
-            onClick={() => handleRoleChange('admin')}
-            className={`px-2.5 py-1 rounded text-xs font-medium transition-colors flex items-center gap-1 ${
-              role === 'admin'
-                ? 'bg-indigo-600 text-white font-semibold'
-                : 'bg-zinc-800 hover:bg-zinc-700 text-zinc-300'
-            }`}
-          >
-            <Shield className="w-3.5 h-3.5" />
-            <span>Admin Quản trị</span>
-          </button>
+            <button
+              type="button"
+              onClick={() => handleRoleChange('admin')}
+              className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors flex items-center gap-1 whitespace-nowrap ${
+                role === 'admin'
+                  ? 'bg-amber-600 text-white font-semibold shadow-2xs'
+                  : 'bg-slate-800 hover:bg-slate-700 text-slate-300'
+              }`}
+            >
+              <Shield className="w-3.5 h-3.5" />
+              <span>Admin Quản trị</span>
+            </button>
 
-          <button
-            type="button"
-            onClick={() => handleRoleChange('guest')}
-            className={`px-2.5 py-1 rounded text-xs font-medium transition-colors ${
-              role === 'guest'
-                ? 'bg-zinc-600 text-white font-semibold'
-                : 'bg-zinc-800 hover:bg-zinc-700 text-zinc-400'
-            }`}
-          >
-            <span>Vãng lai</span>
-          </button>
+            <button
+              type="button"
+              onClick={() => handleRoleChange('guest')}
+              className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
+                role === 'guest'
+                  ? 'bg-slate-600 text-white font-semibold'
+                  : 'bg-slate-800 hover:bg-slate-700 text-slate-400'
+              }`}
+            >
+              <span>Vãng lai</span>
+            </button>
+          </div>
         </div>
       </div>
 
-      {/* Main Navbar */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-16">
-          {/* Brand Logo */}
-          <Link to="/" className="flex items-center gap-2.5 flex-shrink-0 group">
-            <div className="w-9 h-9 rounded-xl bg-blue-600 flex items-center justify-center text-white shadow-sm group-hover:bg-blue-700 transition-colors">
-              <Wrench className="w-5 h-5" />
-            </div>
-            <div>
-              <div className="flex items-center gap-1.5">
-                <span className="text-lg font-black tracking-tight text-zinc-900">RADIX</span>
-                <span className="text-xs font-bold text-blue-600 uppercase tracking-widest bg-blue-50 px-1.5 py-0.5 rounded">
-                  Repair
-                </span>
-              </div>
-              <p className="text-[10px] text-zinc-400 hidden sm:block leading-none">Kết nối thợ sửa chữa gia đình</p>
-            </div>
+      {/* Main Navigation Bar */}
+      <div className="wrap max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="flex items-center justify-between h-16 gap-4">
+          <Link to="/" className="group">
+            <RadixLogo size={36} />
           </Link>
 
-          {/* Desktop Navigation Links theo Role */}
-          <nav className="hidden lg:flex items-center gap-1">
+          {/* Desktop Navigation Links */}
+          <nav className="hidden xl:flex items-center gap-1 whitespace-nowrap">
             {role === 'customer' && (
               <>
                 <Link
                   to="/"
                   className={`px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
-                    isActive('/') ? 'text-blue-600 bg-blue-50 font-semibold' : 'text-zinc-600 hover:text-zinc-900'
+                    isActive('/')
+                      ? 'text-blue-700 bg-blue-50 font-semibold'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
                   }`}
                 >
                   Trang chủ
@@ -142,16 +141,20 @@ export const Navbar = () => {
                 <Link
                   to="/matching"
                   className={`px-3 py-2 rounded-lg text-sm font-medium transition-colors flex items-center gap-1.5 ${
-                    isActive('/matching') ? 'text-blue-600 bg-blue-50 font-semibold' : 'text-zinc-600 hover:text-zinc-900'
+                    isActive('/matching')
+                      ? 'text-blue-700 bg-blue-50 font-semibold'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
                   }`}
                 >
-                  <Sparkles className="w-4 h-4 text-blue-600" />
-                  <span>Đăng yêu cầu & Tìm thợ</span>
+                  <Sparkles className="w-4 h-4 text-teal-600" />
+                  <span>Đăng yêu cầu &amp; Matching</span>
                 </Link>
                 <Link
                   to="/technicians"
                   className={`px-3 py-2 rounded-lg text-sm font-medium transition-colors flex items-center gap-1.5 ${
-                    isActive('/technicians') ? 'text-blue-600 bg-blue-50 font-semibold' : 'text-zinc-600 hover:text-zinc-900'
+                    isActive('/technicians')
+                      ? 'text-blue-700 bg-blue-50 font-semibold'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
                   }`}
                 >
                   <Search className="w-4 h-4" />
@@ -160,13 +163,21 @@ export const Navbar = () => {
                 <Link
                   to="/favorites"
                   className={`px-3 py-2 rounded-lg text-sm font-medium transition-colors flex items-center gap-1.5 ${
-                    isActive('/favorites') ? 'text-rose-600 bg-rose-50 font-semibold' : 'text-zinc-600 hover:text-zinc-900'
+                    isActive('/favorites')
+                      ? 'text-rose-600 bg-rose-50 font-semibold'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
                   }`}
                 >
-                  <Heart className={`w-4 h-4 ${isActive('/favorites') ? 'fill-rose-500 text-rose-500' : 'text-rose-500'}`} />
+                  <Heart
+                    className={`w-4 h-4 ${
+                      isActive('/favorites')
+                        ? 'fill-rose-500 text-rose-500'
+                        : 'text-rose-500'
+                    }`}
+                  />
                   <span>Thợ yêu thích</span>
                   {favoriteTechIds.length > 0 && (
-                    <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700">
+                    <span className="px-1.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-rose-100 text-rose-700">
                       {favoriteTechIds.length}
                     </span>
                   )}
@@ -174,7 +185,9 @@ export const Navbar = () => {
                 <Link
                   to="/my-orders"
                   className={`px-3 py-2 rounded-lg text-sm font-medium transition-colors flex items-center gap-1.5 ${
-                    isActive('/my-orders') ? 'text-blue-600 bg-blue-50 font-semibold' : 'text-zinc-600 hover:text-zinc-900'
+                    isActive('/my-orders')
+                      ? 'text-blue-700 bg-blue-50 font-semibold'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
                   }`}
                 >
                   <ClipboardList className="w-4 h-4" />
@@ -188,7 +201,9 @@ export const Navbar = () => {
                 <Link
                   to="/worker/dashboard"
                   className={`px-3 py-2 rounded-lg text-sm font-medium transition-colors flex items-center gap-1.5 ${
-                    isActive('/worker/dashboard') ? 'text-amber-700 bg-amber-50 font-semibold' : 'text-zinc-600 hover:text-zinc-900'
+                    isActive('/worker/dashboard')
+                      ? 'text-teal-700 bg-teal-50 font-semibold'
+                      : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
                   <Wrench className="w-4 h-4" />
@@ -197,11 +212,13 @@ export const Navbar = () => {
                 <Link
                   to="/worker/profile"
                   className={`px-3 py-2 rounded-lg text-sm font-medium transition-colors flex items-center gap-1.5 ${
-                    isActive('/worker/profile') ? 'text-amber-700 bg-amber-50 font-semibold' : 'text-zinc-600 hover:text-zinc-900'
+                    isActive('/worker/profile')
+                      ? 'text-teal-700 bg-teal-50 font-semibold'
+                      : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
                   <UserCheck className="w-4 h-4" />
-                  <span>Hồ sơ chuyên môn & Vùng làm việc</span>
+                  <span>Hồ sơ chuyên môn &amp; Khu vực</span>
                 </Link>
               </>
             )}
@@ -211,7 +228,9 @@ export const Navbar = () => {
                 <Link
                   to="/admin/dashboard"
                   className={`px-3 py-2 rounded-lg text-sm font-medium transition-colors flex items-center gap-1.5 ${
-                    isActive('/admin/dashboard') ? 'text-indigo-600 bg-indigo-50 font-semibold' : 'text-zinc-600 hover:text-zinc-900'
+                    isActive('/admin/dashboard')
+                      ? 'text-blue-700 bg-blue-50 font-semibold'
+                      : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
                   <Layers className="w-4 h-4" />
@@ -220,24 +239,30 @@ export const Navbar = () => {
                 <Link
                   to="/admin/approvals"
                   className={`px-3 py-2 rounded-lg text-sm font-medium transition-colors flex items-center gap-1.5 ${
-                    isActive('/admin/approvals') ? 'text-indigo-600 bg-indigo-50 font-semibold' : 'text-zinc-600 hover:text-zinc-900'
+                    isActive('/admin/approvals')
+                      ? 'text-blue-700 bg-blue-50 font-semibold'
+                      : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
                   <CheckCircle2 className="w-4 h-4" />
-                  <span>Duyệt hồ sơ thợ</span>
+                  <span>Duyệt thợ</span>
                 </Link>
                 <Link
                   to="/admin/users-services"
                   className={`px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
-                    isActive('/admin/users-services') ? 'text-indigo-600 bg-indigo-50 font-semibold' : 'text-zinc-600 hover:text-zinc-900'
+                    isActive('/admin/users-services')
+                      ? 'text-blue-700 bg-blue-50 font-semibold'
+                      : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  <span>User & Dịch vụ</span>
+                  <span>User &amp; Bảng giá</span>
                 </Link>
                 <Link
                   to="/admin/algorithm"
                   className={`px-3 py-2 rounded-lg text-sm font-medium transition-colors flex items-center gap-1.5 ${
-                    isActive('/admin/algorithm') ? 'text-indigo-600 bg-indigo-50 font-semibold' : 'text-zinc-600 hover:text-zinc-900'
+                    isActive('/admin/algorithm')
+                      ? 'text-blue-700 bg-blue-50 font-semibold'
+                      : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
                   <Sliders className="w-4 h-4" />
@@ -246,87 +271,130 @@ export const Navbar = () => {
                 <Link
                   to="/admin/disputes"
                   className={`px-3 py-2 rounded-lg text-sm font-medium transition-colors flex items-center gap-1.5 ${
-                    isActive('/admin/disputes') ? 'text-indigo-600 bg-indigo-50 font-semibold' : 'text-zinc-600 hover:text-zinc-900'
+                    isActive('/admin/disputes')
+                      ? 'text-blue-700 bg-blue-50 font-semibold'
+                      : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
                   <AlertTriangle className="w-4 h-4 text-amber-500" />
-                  <span>Khiếu nại & Đánh giá</span>
+                  <span>Khiếu nại &amp; Đánh giá</span>
                 </Link>
               </>
             )}
 
             {role === 'guest' && (
               <>
-                <Link to="/" className="px-3 py-2 rounded-lg text-sm font-medium text-zinc-700 hover:text-zinc-900">
+                <Link
+                  to="/"
+                  className={`px-3 py-2 rounded-lg text-sm font-medium ${
+                    isActive('/')
+                      ? 'text-blue-700 bg-blue-50 font-semibold'
+                      : 'text-slate-700 hover:text-slate-900'
+                  }`}
+                >
                   Trang chủ
                 </Link>
-                <Link to="/technicians" className="px-3 py-2 rounded-lg text-sm font-medium text-zinc-700 hover:text-zinc-900">
+                <Link
+                  to="/technicians"
+                  className="px-3 py-2 rounded-lg text-sm font-medium text-slate-700 hover:text-slate-900"
+                >
                   Tìm thợ theo tên
                 </Link>
-                <Link to="/matching" className="px-3 py-2 rounded-lg text-sm font-medium text-blue-600 hover:text-blue-700 font-semibold">
+                <Link
+                  to="/matching"
+                  className="px-3 py-2 rounded-lg text-sm font-semibold text-blue-700 hover:text-blue-800"
+                >
                   Đặt thợ ngay
                 </Link>
-                <Link to="/register?role=technician" className="px-3 py-2 rounded-lg text-sm font-medium text-zinc-700 hover:text-zinc-900">
-                  Đăng ký thợ đối tác
+                <Link
+                  to="/register?role=technician"
+                  className="px-3 py-2 rounded-lg text-sm font-medium text-slate-700 hover:text-slate-900"
+                >
+                  Trở thành Thợ đối tác
                 </Link>
               </>
             )}
           </nav>
 
-          {/* User Section (Right) */}
-          <div className="flex items-center gap-3">
+          {/* Right User / Auth Section */}
+          <div className="flex items-center gap-2.5 flex-shrink-0">
+            <span className="hidden xl:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-teal-50 border border-teal-200/80 text-teal-800 text-xs font-medium">
+              <PhoneCall className="w-3.5 h-3.5 text-teal-600" />
+              <span>Đà Nẵng 24/7</span>
+            </span>
+
             {isAuthenticated ? (
               <div className="relative">
                 <button
                   type="button"
                   onClick={() => setIsUserDropdownOpen(!isUserDropdownOpen)}
-                  className="flex items-center gap-2 p-1.5 rounded-xl hover:bg-zinc-100 transition-colors"
+                  className="flex items-center gap-2 p-1.5 rounded-xl hover:bg-slate-100 transition-colors border border-transparent hover:border-slate-200"
                 >
                   <img
-                    src={currentUser?.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=100&q=80'}
+                    src={
+                      currentUser?.avatar ||
+                      'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=100&q=80'
+                    }
                     alt={currentUser?.fullName}
-                    className="w-8 h-8 rounded-lg object-cover border border-zinc-200"
+                    className="w-8 h-8 rounded-lg object-cover border border-slate-200"
                   />
                   <div className="text-left hidden sm:block">
-                    <p className="text-xs font-bold text-zinc-900 leading-tight">
+                    <p className="text-xs font-bold text-slate-900 leading-tight max-w-[130px] truncate">
                       {currentUser?.fullName}
                     </p>
-                    <span className="text-[10px] text-zinc-500 capitalize">
-                      {role === 'customer' ? 'Khách hàng' : role === 'technician' ? 'Kỹ thuật viên' : 'Admin'}
+                    <span className="text-[10px] text-teal-700 font-semibold">
+                      {role === 'customer'
+                        ? 'Khách hàng'
+                        : role === 'technician'
+                        ? 'Kỹ thuật viên'
+                        : 'Quản trị viên'}
                     </span>
                   </div>
-                  <ChevronDown className="w-4 h-4 text-zinc-400" />
+                  <ChevronDown className="w-4 h-4 text-slate-400" />
                 </button>
 
-                {/* Dropdown */}
                 {isUserDropdownOpen && (
-                  <div className="absolute right-0 mt-2 w-56 rounded-xl bg-white shadow-xl border border-zinc-200 py-1.5 z-50">
-                    <div className="px-4 py-2 border-b border-zinc-100">
-                      <p className="text-xs font-semibold text-zinc-900">{currentUser?.fullName}</p>
-                      <p className="text-[11px] text-zinc-500 truncate">{currentUser?.email}</p>
+                  <div className="absolute right-0 mt-2 w-56 rounded-xl bg-white shadow-xl border border-slate-200 py-1.5 z-50">
+                    <div className="px-4 py-2 border-b border-slate-100">
+                      <p className="text-xs font-semibold text-slate-900">
+                        {currentUser?.fullName}
+                      </p>
+                      <p className="text-[11px] text-slate-500 truncate">
+                        {currentUser?.email}
+                      </p>
                     </div>
 
                     <Link
                       to="/profile"
                       onClick={() => setIsUserDropdownOpen(false)}
-                      className="flex items-center gap-2 px-4 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-50 transition-colors"
+                      className="flex items-center gap-2 px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors"
                     >
-                      <User className="w-4 h-4 text-zinc-400" />
-                      <span>Hồ sơ cá nhân & Đổi mật khẩu</span>
+                      <User className="w-4 h-4 text-slate-400" />
+                      <span>Hồ sơ cá nhân &amp; Đổi mật khẩu</span>
                     </Link>
 
                     {role === 'customer' && (
-                      <Link
-                        to="/my-orders"
-                        onClick={() => setIsUserDropdownOpen(false)}
-                        className="flex items-center gap-2 px-4 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-50 transition-colors"
-                      >
-                        <ClipboardList className="w-4 h-4 text-zinc-400" />
-                        <span>Đơn hàng của tôi</span>
-                      </Link>
+                      <>
+                        <Link
+                          to="/favorites"
+                          onClick={() => setIsUserDropdownOpen(false)}
+                          className="flex items-center gap-2 px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+                        >
+                          <Heart className="w-4 h-4 text-rose-500" />
+                          <span>Thợ yêu thích ({favoriteTechIds.length})</span>
+                        </Link>
+                        <Link
+                          to="/my-orders"
+                          onClick={() => setIsUserDropdownOpen(false)}
+                          className="flex items-center gap-2 px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+                        >
+                          <ClipboardList className="w-4 h-4 text-slate-400" />
+                          <span>Đơn hàng của tôi</span>
+                        </Link>
+                      </>
                     )}
 
-                    <div className="border-t border-zinc-100 my-1"></div>
+                    <div className="border-t border-slate-100 my-1"></div>
 
                     <button
                       type="button"
@@ -347,68 +415,74 @@ export const Navbar = () => {
               <div className="flex items-center gap-2">
                 <Link
                   to="/login"
-                  className="px-3.5 py-2 text-xs font-semibold text-zinc-700 hover:text-zinc-900 transition-colors"
+                  className="px-3.5 py-2 text-xs font-semibold text-slate-700 hover:text-blue-700 transition-colors"
                 >
                   Đăng nhập
                 </Link>
                 <Link
-                  to="/register"
-                  className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium transition-colors shadow-sm"
+                  to="/matching"
+                  className="px-4 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold transition-colors shadow-xs"
                 >
-                  Đăng ký
+                  Đặt thợ ngay
                 </Link>
               </div>
             )}
 
-            {/* Mobile Menu Hamburger Button */}
+            {/* Mobile / Tablet Hamburger */}
             <button
               type="button"
+              aria-label="Mở menu điều hướng"
+              aria-expanded={isMobileMenuOpen}
               onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-              className="lg:hidden p-2 rounded-lg text-zinc-500 hover:bg-zinc-100"
+              className="xl:hidden p-2 rounded-lg text-slate-600 hover:bg-slate-100"
             >
-              {isMobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
+              {isMobileMenuOpen ? (
+                <X className="w-6 h-6" />
+              ) : (
+                <Menu className="w-6 h-6" />
+              )}
             </button>
           </div>
         </div>
       </div>
 
-      {/* Mobile Drawer Menu */}
+      {/* Mobile / Tablet Drawer Menu */}
       {isMobileMenuOpen && (
-        <div className="lg:hidden border-t border-zinc-200 bg-white px-4 pt-2 pb-6 space-y-2">
+        <div className="xl:hidden border-t border-slate-200 bg-white px-4 pt-2 pb-5 space-y-1.5">
           {role === 'customer' && (
             <>
               <Link
                 to="/"
                 onClick={() => setIsMobileMenuOpen(false)}
-                className="block px-3 py-2 rounded-lg text-sm font-medium text-zinc-700 hover:bg-zinc-100"
+                className="block px-3 py-2.5 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-50"
               >
                 Trang chủ
               </Link>
               <Link
                 to="/matching"
                 onClick={() => setIsMobileMenuOpen(false)}
-                className="block px-3 py-2 rounded-lg text-sm font-semibold text-blue-600 bg-blue-50"
+                className="block px-3 py-2.5 rounded-lg text-sm font-semibold text-blue-700 bg-blue-50"
               >
-                Đăng yêu cầu & Tìm thợ
+                Đăng yêu cầu &amp; Tìm thợ
               </Link>
               <Link
                 to="/technicians"
                 onClick={() => setIsMobileMenuOpen(false)}
-                className="block px-3 py-2 rounded-lg text-sm font-medium text-zinc-700 hover:bg-zinc-100"
+                className="block px-3 py-2.5 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-50"
               >
                 Tìm thợ theo tên
               </Link>
               <Link
                 to="/favorites"
                 onClick={() => setIsMobileMenuOpen(false)}
-                className="block px-3 py-2 rounded-lg text-sm font-medium text-rose-600 hover:bg-rose-50"
+                className="block px-3 py-2.5 rounded-lg text-sm font-medium text-rose-600 hover:bg-rose-50"
               >
                 Thợ yêu thích ({favoriteTechIds.length})
               </Link>
               <Link
                 to="/my-orders"
                 onClick={() => setIsMobileMenuOpen(false)}
-                className="block px-3 py-2 rounded-lg text-sm font-medium text-zinc-700 hover:bg-zinc-100"
+                className="block px-3 py-2.5 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-50"
               >
                 Theo dõi đơn hàng
               </Link>
@@ -420,16 +494,16 @@ export const Navbar = () => {
               <Link
                 to="/worker/dashboard"
                 onClick={() => setIsMobileMenuOpen(false)}
-                className="block px-3 py-2 rounded-lg text-sm font-semibold text-amber-700 bg-amber-50"
+                className="block px-3 py-2.5 rounded-lg text-sm font-semibold text-teal-700 bg-teal-50"
               >
                 Bàn làm việc Thợ
               </Link>
               <Link
                 to="/worker/profile"
                 onClick={() => setIsMobileMenuOpen(false)}
-                className="block px-3 py-2 rounded-lg text-sm font-medium text-zinc-700 hover:bg-zinc-100"
+                className="block px-3 py-2.5 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-50"
               >
-                Hồ sơ chuyên môn & Vùng hoạt động
+                Hồ sơ chuyên môn &amp; Khu vực
               </Link>
             </>
           )}
@@ -439,50 +513,73 @@ export const Navbar = () => {
               <Link
                 to="/admin/dashboard"
                 onClick={() => setIsMobileMenuOpen(false)}
-                className="block px-3 py-2 rounded-lg text-sm font-medium text-zinc-700 hover:bg-zinc-100"
+                className="block px-3 py-2.5 rounded-lg text-sm font-semibold text-blue-700 bg-blue-50"
               >
-                Thống kê & Báo cáo
+                Dashboard Thống kê
               </Link>
               <Link
                 to="/admin/approvals"
                 onClick={() => setIsMobileMenuOpen(false)}
-                className="block px-3 py-2 rounded-lg text-sm font-medium text-zinc-700 hover:bg-zinc-100"
+                className="block px-3 py-2.5 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-50"
               >
                 Duyệt hồ sơ thợ
               </Link>
               <Link
                 to="/admin/users-services"
                 onClick={() => setIsMobileMenuOpen(false)}
-                className="block px-3 py-2 rounded-lg text-sm font-medium text-zinc-700 hover:bg-zinc-100"
+                className="block px-3 py-2.5 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-50"
               >
-                Quản lý User & Dịch vụ
+                Quản lý User &amp; Bảng giá
               </Link>
               <Link
                 to="/admin/algorithm"
                 onClick={() => setIsMobileMenuOpen(false)}
-                className="block px-3 py-2 rounded-lg text-sm font-medium text-zinc-700 hover:bg-zinc-100"
+                className="block px-3 py-2.5 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-50"
               >
-                Cấu hình trọng số Matching
+                Trọng số Matching (w1..w4)
               </Link>
               <Link
                 to="/admin/disputes"
                 onClick={() => setIsMobileMenuOpen(false)}
-                className="block px-3 py-2 rounded-lg text-sm font-medium text-zinc-700 hover:bg-zinc-100"
+                className="block px-3 py-2.5 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-50"
               >
-                Xử lý khiếu nại & Đánh giá
+                Khiếu nại &amp; Đánh giá
               </Link>
             </>
           )}
 
-          <div className="pt-2 border-t border-zinc-100">
-            <Link
-              to="/profile"
-              onClick={() => setIsMobileMenuOpen(false)}
-              className="block px-3 py-2 rounded-lg text-sm font-medium text-zinc-700 hover:bg-zinc-100"
-            >
-              Hồ sơ cá nhân & Đổi mật khẩu
-            </Link>
-          </div>
+          {role === 'guest' && (
+            <>
+              <Link
+                to="/"
+                onClick={() => setIsMobileMenuOpen(false)}
+                className="block px-3 py-2.5 rounded-lg text-sm font-medium text-slate-700"
+              >
+                Trang chủ
+              </Link>
+              <Link
+                to="/technicians"
+                onClick={() => setIsMobileMenuOpen(false)}
+                className="block px-3 py-2.5 rounded-lg text-sm font-medium text-slate-700"
+              >
+                Tìm thợ theo tên
+              </Link>
+              <Link
+                to="/matching"
+                onClick={() => setIsMobileMenuOpen(false)}
+                className="block px-3 py-2.5 rounded-lg text-sm font-semibold text-blue-700 bg-blue-50"
+              >
+                Đặt thợ ngay
+              </Link>
+              <Link
+                to="/login"
+                onClick={() => setIsMobileMenuOpen(false)}
+                className="block px-3 py-2.5 rounded-lg text-sm font-medium text-slate-700"
+              >
+                Đăng nhập
+              </Link>
+            </>
+          )}
         </div>
       )}
     </header>
