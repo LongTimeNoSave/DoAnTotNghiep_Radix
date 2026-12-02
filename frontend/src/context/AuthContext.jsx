@@ -79,8 +79,11 @@ export const AuthProvider = ({ children }) => {
     if (newRole === 'guest') {
       localStorage.removeItem('radix_access_token');
       localStorage.removeItem('radix_refresh_token');
+      localStorage.removeItem('radix_auth_user');
+      localStorage.setItem('radix_auth_role', 'guest');
       setCurrentUser(null);
       setRole('guest');
+      window.dispatchEvent(new Event('radix-auth-changed'));
       return;
     }
 
@@ -99,8 +102,11 @@ export const AuthProvider = ({ children }) => {
       address: 'TP. Đà Nẵng',
     };
 
+    localStorage.setItem('radix_auth_user', JSON.stringify(matchingUser));
+    localStorage.setItem('radix_auth_role', newRole);
     setCurrentUser(matchingUser);
     setRole(newRole);
+    window.dispatchEvent(new Event('radix-auth-changed'));
 
     const demoUsername = DEMO_CREDENTIAL_MAP[newRole];
     if (demoUsername) {
@@ -189,22 +195,63 @@ export const AuthProvider = ({ children }) => {
   const logout = () => {
     localStorage.removeItem('radix_access_token');
     localStorage.removeItem('radix_refresh_token');
+    localStorage.removeItem('radix_auth_user');
+    localStorage.setItem('radix_auth_role', 'guest');
     setCurrentUser(null);
     setRole('guest');
+    window.dispatchEvent(new Event('radix-auth-changed'));
   };
 
-  const updateProfile = (updatedData) => {
-    setCurrentUser((prev) => ({ ...prev, ...updatedData }));
+  const updateProfile = async (updatedData) => {
+    const cleanName = (updatedData.fullName || '').trim();
+    const parts = cleanName.split(/\s+/);
+    const last_name = parts.length > 1 ? parts.pop() : cleanName;
+    const first_name = parts.join(' ') || cleanName;
+
+    setCurrentUser((prev) => ({
+      ...prev,
+      ...updatedData,
+      fullName: cleanName || prev?.fullName,
+    }));
+
     if (localStorage.getItem('radix_access_token')) {
-      backendApi
-        .updateProfile({
+      try {
+        const res = await backendApi.updateProfile({
+          first_name,
+          last_name,
           phone: updatedData.phone,
           email: updatedData.email,
-          avatar_url: updatedData.avatar || undefined,
-          customer_profile: { address: updatedData.address },
-        })
-        .catch(() => {});
+          avatar_url: updatedData.avatar ?? '',
+          address: updatedData.address,
+          latitude: updatedData.latitude,
+          longitude: updatedData.longitude,
+        });
+        if (res?.id) {
+          setCurrentUser((prev) => ({
+            ...prev,
+            fullName: res.full_name || cleanName || prev?.fullName,
+            email: res.email || prev?.email,
+            phone: res.phone || prev?.phone,
+            avatar: res.avatar_url || updatedData.avatar || prev?.avatar,
+            address:
+              res.customer_profile?.address ||
+              res.technician_profile?.address ||
+              updatedData.address ||
+              prev?.address,
+          }));
+          window.dispatchEvent(new Event('radix-auth-changed'));
+        }
+        return { success: true };
+      } catch (err) {
+        if (err?.response?.data) {
+          const firstMsg = Object.values(err.response.data).flat()[0];
+          if (typeof firstMsg === 'string') {
+            return { success: false, error: firstMsg };
+          }
+        }
+      }
     }
+    return { success: true };
   };
 
   const registerUser = async ({
@@ -280,8 +327,11 @@ export const AuthProvider = ({ children }) => {
       address,
       status: 'active',
     };
+    localStorage.setItem('radix_auth_user', JSON.stringify(localUser));
+    localStorage.setItem('radix_auth_role', targetRole);
     setCurrentUser(localUser);
     setRole(targetRole);
+    window.dispatchEvent(new Event('radix-auth-changed'));
     return { success: true, user: localUser, fromBackend: false };
   };
 

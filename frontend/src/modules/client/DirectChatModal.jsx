@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
 import {
@@ -123,16 +124,16 @@ export const DirectChatModal = ({ isOpen, onClose, order }) => {
     }
   };
 
-  return (
-    <div className="fixed inset-0 z-50 overflow-hidden flex items-center justify-center p-3 sm:p-4">
+  return createPortal(
+    <div className="fixed inset-0 z-[100] overflow-hidden flex items-center justify-center p-3 sm:p-4">
       {/* Backdrop */}
       <div
-        className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm"
+        className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs radix-modal-backdrop"
         onClick={onClose}
       />
 
       {/* Chat Window */}
-      <div className="relative bg-white w-full max-w-xl h-[580px] max-h-[calc(100vh-2rem)] rounded-2xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden z-10">
+      <div className="relative bg-white w-full max-w-xl h-[580px] max-h-[calc(100vh-2rem)] rounded-2xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden z-10 radix-modal-panel">
         {/* Header */}
         <div className="p-4 bg-slate-900 text-white flex items-center justify-between border-b border-slate-800 flex-shrink-0">
           <div className="flex items-center gap-3">
@@ -344,6 +345,7 @@ export const DirectChatModal = ({ isOpen, onClose, order }) => {
           </button>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

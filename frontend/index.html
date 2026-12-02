@@ -20,10 +20,34 @@
       rel="stylesheet"
     />
 
+    <!-- Leaflet 1.9.4 OpenStreetMap Interactive Map -->
+    <link
+      rel="stylesheet"
+      href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+      crossorigin=""
+    />
+    <script
+      src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+      crossorigin=""
+    ></script>
+
+    <!-- Early Theme Boot (Zero Flash on Reload) -->
+    <script>
+      (function () {
+        try {
+          var savedTheme = localStorage.getItem('radix_theme');
+          if (savedTheme === 'dark') {
+            document.documentElement.classList.add('dark');
+          }
+        } catch (e) {}
+      })();
+    </script>
+
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
     <script id="tailwind-config">
       tailwind.config = {
+        darkMode: 'class',
         theme: {
           extend: {
             colors: {

@@ -2,6 +2,7 @@
 
 import { INITIAL_ALGORITHM_WEIGHTS } from '../data/mockData';
 import { evaluateWorkerCompliance } from '../utils/credentialUtils';
+import { searchLocalDaNangPlaces } from '../utils/daNangGeo';
 
 export const DANANG_DISTRICT_COORDS = {
   'hải châu': { lat: 16.0544, lng: 108.2022 },
@@ -62,6 +63,11 @@ export const reverseGeocodeDaNang = (lat, lng) => {
 };
 
 export const resolveDaNangCoords = (addressText = '') => {
+  if (!addressText) return DANANG_DISTRICT_COORDS['hải châu'];
+  const exactMatches = searchLocalDaNangPlaces(addressText, 1);
+  if (exactMatches.length > 0) {
+    return { lat: exactMatches[0].lat, lng: exactMatches[0].lng };
+  }
   const lower = addressText.toLowerCase();
   for (const [district, coords] of Object.entries(DANANG_DISTRICT_COORDS)) {
     if (lower.includes(district)) {
@@ -140,9 +146,13 @@ export const matchTechniciansForCategory = (
   technicians,
   categoryCode,
   weights,
-  customerAddress = ''
+  customerAddress = '',
+  explicitCoords = null
 ) => {
-  const custCoords = resolveDaNangCoords(customerAddress);
+  const custCoords =
+    explicitCoords?.lat && explicitCoords?.lng
+      ? { lat: Number(explicitCoords.lat), lng: Number(explicitCoords.lng) }
+      : resolveDaNangCoords(customerAddress);
   const maxRadiusKm = 15.0;
 
   return technicians

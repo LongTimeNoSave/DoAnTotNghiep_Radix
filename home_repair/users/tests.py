@@ -110,3 +110,36 @@ class WorkerRegistrationAndAdminApprovalTest(APITestCase):
         )
         self.assertEqual(match_res.status_code, 200)
         self.assertIn(tech_user_id, [item['id'] for item in match_res.data['results']])
+
+    def test_profile_update_persists_full_name_dataurl_avatar_and_address(self):
+        cust = User.objects.create_user(
+            username='khach_dn',
+            email='khach_dn@gmail.com',
+            password='Password123!',
+            role='customer',
+            first_name='Phan',
+            last_name='Huy',
+        )
+        self.client.force_authenticate(user=cust)
+        sample_data_url = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/'
+
+        patch_res = self.client.patch(
+            '/api/profile/',
+            {
+                'first_name': 'Phan Quốc',
+                'last_name': 'Bảo',
+                'phone': '0905123789',
+                'address': 'Đường Bạch Đằng, Quận Hải Châu, TP. Đà Nẵng',
+                'latitude': 16.0612,
+                'longitude': 108.2234,
+                'avatar_url': sample_data_url,
+            },
+            format='json',
+        )
+        self.assertEqual(patch_res.status_code, 200)
+        self.assertEqual(patch_res.data['full_name'], 'Phan Quốc Bảo')
+        self.assertEqual(patch_res.data['avatar_url'], sample_data_url)
+        self.assertEqual(
+            patch_res.data['customer_profile']['address'],
+            'Đường Bạch Đằng, Quận Hải Châu, TP. Đà Nẵng',
+        )

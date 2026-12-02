@@ -1,6 +1,7 @@
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { AppProvider } from './context/AppContext';
+import { UIProvider } from './context/UIContext';
 import { MainLayout } from './components/layout/MainLayout';
 import { AdminLayout } from './components/layout/AdminLayout';
 import { ProtectedRoute } from './components/common/ProtectedRoute';
@@ -30,8 +31,9 @@ import { DisputeReviewMgmt } from './modules/admin/DisputeReviewMgmt';
 
 function App() {
   return (
-    <AuthProvider>
-      <AppProvider>
+    <UIProvider>
+      <AuthProvider>
+        <AppProvider>
         <Routes>
           <Route element={<MainLayout />}>
             {/* Nhóm trang Công khai (Khách vãng lai được phép tra cứu giá & danh bạ thợ) */}
@@ -79,8 +81,9 @@ function App() {
             <Route path="disputes" element={<DisputeReviewMgmt />} />
           </Route>
         </Routes>
-      </AppProvider>
-    </AuthProvider>
+        </AppProvider>
+      </AuthProvider>
+    </UIProvider>
   );
 }
 

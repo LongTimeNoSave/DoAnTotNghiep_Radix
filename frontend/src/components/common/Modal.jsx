@@ -1,4 +1,5 @@
-﻿import { useEffect } from 'react';
+import { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 
 export const Modal = ({ isOpen, onClose, title, children, maxWidth = 'max-w-lg' }) => {
@@ -16,19 +17,21 @@ export const Modal = ({ isOpen, onClose, title, children, maxWidth = 'max-w-lg' 
     };
   }, [isOpen, onClose]);
 
-  if (!isOpen) return null;
+  if (!isOpen || typeof document === 'undefined') return null;
 
-  return (
-    <div className="fixed inset-0 z-50 overflow-y-auto">
+  return createPortal(
+    <div className="fixed inset-0 z-[100] overflow-y-auto">
       {/* Backdrop */}
-      <div 
-        className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm transition-opacity"
+      <div
+        className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs radix-modal-backdrop"
         onClick={onClose}
       />
 
       {/* Modal Dialog Box */}
-      <div className="flex min-h-full items-center justify-center p-4 text-center sm:p-0">
-        <div className={`relative transform overflow-hidden rounded-2xl bg-white text-left shadow-xl transition-all w-full ${maxWidth} my-8 border border-slate-200`}>
+      <div className="flex min-h-full items-center justify-center p-4 text-center">
+        <div
+          className={`relative z-10 overflow-hidden rounded-2xl bg-white text-left shadow-2xl radix-modal-panel w-full ${maxWidth} my-6 border border-slate-200`}
+        >
           {/* Header */}
           <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
             <h3 className="text-base font-bold text-slate-900 tracking-tight">
@@ -44,11 +47,10 @@ export const Modal = ({ isOpen, onClose, title, children, maxWidth = 'max-w-lg' 
           </div>
 
           {/* Content */}
-          <div className="px-6 py-5">
-            {children}
-          </div>
+          <div className="px-6 py-5">{children}</div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

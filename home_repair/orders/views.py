@@ -108,12 +108,17 @@ class RepairOrderViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=['post'])
     def start(self, request, pk=None):
         order = self.get_object()
-        if order.technician != request.user or order.status != 'accepted':
+        if request.user.role != 'technician':
+            return Response({'detail': 'Chỉ kỹ thuật viên mới có thể thực hiện thao tác này.'}, status=403)
+        if order.technician is None and order.status == 'pending':
+            order.technician = request.user
+            order.accepted_at = timezone.now()
+        elif order.technician != request.user or order.status not in ('accepted', 'in_progress'):
             return Response({'detail': 'Không thể bắt đầu thực hiện đơn này.'}, status=400)
 
         order.status = 'in_progress'
-        order.started_at = timezone.now()
-        order.save(update_fields=['status', 'started_at'])
+        order.started_at = order.started_at or timezone.now()
+        order.save(update_fields=['technician', 'accepted_at', 'status', 'started_at'])
 
         # Tự động chuyển trạng thái thợ sang Đang bận khi đang thi công tại nhà khách
         tech_profile = getattr(request.user, 'technician_profile', None)
@@ -126,29 +131,48 @@ class RepairOrderViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=['post'])
     def complete(self, request, pk=None):
         order = self.get_object()
-        if order.technician != request.user or order.status != 'in_progress':
-            return Response({'detail': 'Chỉ có thể hoàn thành đơn đang thực hiện.'}, status=400)
+        if request.user.role != 'technician':
+            return Response({'detail': 'Chỉ kỹ thuật viên mới có thể báo hoàn thành.'}, status=403)
+        if order.technician is None and order.status == 'pending':
+            order.technician = request.user
+            order.accepted_at = timezone.now()
+        elif order.technician != request.user or order.status not in ('accepted', 'in_progress'):
+            return Response({'detail': 'Chỉ kỹ thuật viên phụ trách mới có thể báo hoàn thành đơn này.'}, status=400)
 
-        final_price = request.data.get('final_price')
+        try:
+            final_price_int = int(float(request.data.get('final_price', 0)))
+        except (TypeError, ValueError):
+            return Response({'final_price': ['Chi phí thực tế không hợp lệ.']}, status=400)
+
+        if final_price_int < 0:
+            return Response({'final_price': ['Chi phí thực tế không được âm.']}, status=400)
+
         price_note = (request.data.get('price_note') or '').strip()
 
-        if final_price is not None:
-            final_price_int = int(final_price)
-            if order.category and final_price_int > order.category.max_price and not price_note:
-                return Response(
-                    {
-                        'price_note': [
-                            f'Chi phí vượt trần khung giá niêm yết ({order.category.max_price:,} đ). Vui lòng nhập giải trình vật tư/linh kiện phát sinh đã thống nhất với khách.'
-                        ]
-                    },
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-            order.final_price = final_price_int
+        if order.category and final_price_int > order.category.max_price and not price_note:
+            return Response(
+                {
+                    'price_note': [
+                        f'Chi phí vượt trần khung giá niêm yết ({order.category.max_price:,} đ). Vui lòng nhập giải trình vật tư/linh kiện phát sinh đã thống nhất với khách.'
+                    ]
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
+        if not order.started_at:
+            order.started_at = timezone.now()
+        order.final_price = final_price_int
         order.price_note = price_note
         order.status = 'completed'
         order.completed_at = timezone.now()
-        order.save(update_fields=['status', 'completed_at', 'final_price', 'price_note'])
+        order.save(update_fields=['technician', 'accepted_at', 'status', 'started_at', 'completed_at', 'final_price', 'price_note'])
+
+        OrderMessage.objects.create(
+            order=order,
+            sender_name='Hệ thống RADIX',
+            is_system=True,
+            text=f"Kỹ thuật viên {request.user.full_name} đã báo hoàn thành công việc với chi phí nghiệm thu {final_price_int:,} đ.".replace(',', '.'),
+        )
 
         # Tự động mở lại trạng thái Rảnh nếu thợ không còn ca đang sửa nào khác
         tech_profile = getattr(request.user, 'technician_profile', None)

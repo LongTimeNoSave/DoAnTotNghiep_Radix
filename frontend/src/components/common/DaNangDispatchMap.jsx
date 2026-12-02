@@ -1,370 +1,422 @@
-import { useState, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import {
   resolveDaNangCoords,
   resolveTechnicianCoords
 } from '../../services/mockApi';
-import { MapPin, Navigation, Star, ChevronRight, Radar } from 'lucide-react';
-
-// Khung chiếu tọa độ địa lý trung tâm TP. Đà Nẵng -> SVG (720 x 340)
-const BOUNDS = {
-  minLng: 108.125,
-  maxLng: 108.268,
-  minLat: 16.005,
-  maxLat: 16.098,
-  w: 720,
-  h: 340,
-};
-
-const projectLatLng = (lat, lng) => {
-  const clampedLng = Math.max(BOUNDS.minLng, Math.min(BOUNDS.maxLng, lng));
-  const clampedLat = Math.max(BOUNDS.minLat, Math.min(BOUNDS.maxLat, lat));
-  const x =
-    ((clampedLng - BOUNDS.minLng) / (BOUNDS.maxLng - BOUNDS.minLng)) *
-    (BOUNDS.w - 64) +
-    32;
-  const y =
-    (1 - (clampedLat - BOUNDS.minLat) / (BOUNDS.maxLat - BOUNDS.minLat)) *
-      (BOUNDS.h - 56) +
-    28;
-  return { x, y };
-};
+import {
+  reverseGeocodeCoords,
+  fetchDrivingRoute
+} from '../../utils/daNangGeo';
+import {
+  MapPin,
+  Navigation,
+  Star,
+  ChevronRight,
+  Radar,
+  Car
+} from 'lucide-react';
 
 const DISTRICT_ANCHORS = [
   {
-    name: 'Liên Chiểu',
-    lat: 16.068,
-    lng: 108.152,
-    sampleAddr: 'Đường Tôn Đức Thắng, Quận Liên Chiểu, TP. Đà Nẵng',
+    name: 'Hải Châu',
+    lat: 16.0604,
+    lng: 108.2158,
+    sampleAddr: 'Đường Nguyễn Văn Linh, Phường Nam Dương, Quận Hải Châu, TP. Đà Nẵng',
   },
   {
     name: 'Thanh Khê',
-    lat: 16.066,
-    lng: 108.188,
-    sampleAddr: 'Đường Điện Biên Phủ, Quận Thanh Khê, TP. Đà Nẵng',
-  },
-  {
-    name: 'Hải Châu',
-    lat: 16.0544,
-    lng: 108.2022,
-    sampleAddr: 'Đường Nguyễn Văn Linh, Quận Hải Châu, TP. Đà Nẵng',
+    lat: 16.0658,
+    lng: 108.1915,
+    sampleAddr: 'Đường Điện Biên Phủ, Phường Chính Gián, Quận Thanh Khê, TP. Đà Nẵng',
   },
   {
     name: 'Sơn Trà',
-    lat: 16.077,
-    lng: 108.235,
-    sampleAddr: 'Đường Phạm Văn Đồng, Quận Sơn Trà, TP. Đà Nẵng',
-  },
-  {
-    name: 'Cẩm Lệ',
-    lat: 16.02,
-    lng: 108.208,
-    sampleAddr: 'Đường Cách Mạng Tháng 8, Quận Cẩm Lệ, TP. Đà Nẵng',
+    lat: 16.0712,
+    lng: 108.2385,
+    sampleAddr: 'Đường Phạm Văn Đồng, Phường An Hải Bắc, Quận Sơn Trà, TP. Đà Nẵng',
   },
   {
     name: 'Ngũ Hành Sơn',
-    lat: 16.036,
-    lng: 108.243,
-    sampleAddr: 'Đường Lê Văn Hiến, Quận Ngũ Hành Sơn, TP. Đà Nẵng',
+    lat: 16.0462,
+    lng: 108.2408,
+    sampleAddr: 'Đường Ngũ Hành Sơn, Phường Mỹ An, Quận Ngũ Hành Sơn, TP. Đà Nẵng',
+  },
+  {
+    name: 'Liên Chiểu',
+    lat: 16.0685,
+    lng: 108.1585,
+    sampleAddr: 'Đường Tôn Đức Thắng, Phường Hòa Minh, Quận Liên Chiểu, TP. Đà Nẵng',
+  },
+  {
+    name: 'Cẩm Lệ',
+    lat: 16.0245,
+    lng: 108.2108,
+    sampleAddr: 'Đường Cách Mạng Tháng 8, Phường Khuê Trung, Quận Cẩm Lệ, TP. Đà Nẵng',
   },
 ];
 
 export const DaNangDispatchMap = ({
   customerAddress,
+  customerCoords,
+  onChangeLocation,
   onChangeAddress,
   matchedTechnicians = [],
   onSelectTechnician
 }) => {
-  const [activePinId, setActivePinId] = useState(null);
+  const mapElRef = useRef(null);
+  const mapRef = useRef(null);
+  const custMarkerRef = useRef(null);
+  const radiusCircleRef = useRef(null);
+  const techLayerRef = useRef(null);
+  const routeLineRef = useRef(null);
 
-  const custCoords = useMemo(
-    () => resolveDaNangCoords(customerAddress),
-    [customerAddress]
-  );
-  const custPt = useMemo(
-    () => projectLatLng(custCoords.lat, custCoords.lng),
-    [custCoords]
-  );
+  const [selectedTechId, setSelectedTechId] = useState(null);
+  const [routeInfo, setRouteInfo] = useState(null);
+  const [isReverseLoading, setIsReverseLoading] = useState(false);
 
-  const techPins = useMemo(() => {
-    return matchedTechnicians.slice(0, 6).map((tech, idx) => {
-      const coords = resolveTechnicianCoords(tech);
-      // Offset nhẹ vài pixel nếu nhiều thợ trùng tâm quận để không đè lên nhau
-      const basePt = projectLatLng(coords.lat, coords.lng);
-      const offsetAngle = idx * 1.15;
-      const offsetR = idx === 0 ? 0 : 12;
+  const resolvedCustCoords = useMemo(() => {
+    if (customerCoords?.lat && customerCoords?.lng) {
       return {
-        tech,
-        isBest: idx === 0,
-        coords,
-        x: basePt.x + Math.cos(offsetAngle) * offsetR,
-        y: basePt.y + Math.sin(offsetAngle) * offsetR,
+        lat: Number(customerCoords.lat),
+        lng: Number(customerCoords.lng)
       };
-    });
-  }, [matchedTechnicians]);
+    }
+    return resolveDaNangCoords(customerAddress);
+  }, [customerCoords?.lat, customerCoords?.lng, customerAddress]);
 
-  const focusedPin =
-    techPins.find((p) => p.tech.id === activePinId) || techPins[0] || null;
+  const techPins = useMemo(
+    () =>
+      matchedTechnicians.slice(0, 6).map((tech, idx) => {
+        const coords = resolveTechnicianCoords(tech);
+        return {
+          ...tech,
+          rank: idx + 1,
+          lat: coords.lat,
+          lng: coords.lng
+        };
+      }),
+    [matchedTechnicians]
+  );
+
+  // Mặc định chọn thợ hạng #1 để hiển thị ngay đường xe chạy thực tế tới nhà khách
+  const activeTech = useMemo(() => {
+    if (techPins.length === 0) return null;
+    return techPins.find((t) => t.id === selectedTechId) || techPins[0];
+  }, [techPins, selectedTechId]);
+
+  const emitLocationUpdate = (fullAddress, lat, lng) => {
+    if (onChangeLocation) {
+      onChangeLocation({ fullAddress, lat, lng });
+    } else if (onChangeAddress) {
+      onChangeAddress(fullAddress);
+    }
+  };
+
+  // 1. Khởi tạo Bản đồ đường phố thực tế Leaflet + OpenStreetMap
+  useEffect(() => {
+    const L = window.L;
+    if (!L || !mapElRef.current || mapRef.current) return;
+
+    const map = L.map(mapElRef.current, {
+      center: [resolvedCustCoords.lat, resolvedCustCoords.lng],
+      zoom: 14,
+      zoomControl: true,
+      attributionControl: false
+    });
+
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19
+    }).addTo(map);
+
+    const custIcon = L.divIcon({
+      className: 'radix-cust-marker',
+      html: `
+        <div style="position:relative;width:42px;height:42px;display:flex;align-items:center;justify-content:center;">
+          <span style="position:absolute;inset:0;border-radius:9999px;background:rgba(29,78,216,0.22);border:1.5px solid rgba(29,78,216,0.45);"></span>
+          <div style="position:relative;width:26px;height:26px;border-radius:9999px;background:#1D4ED8;border:3px solid #FFFFFF;box-shadow:0 4px 12px rgba(29,78,216,0.45);display:flex;align-items:center;justify-content:center;color:#fff;font-size:10px;font-weight:800;">KH</div>
+        </div>
+      `,
+      iconSize: [42, 42],
+      iconAnchor: [21, 21]
+    });
+
+    const custMarker = L.marker([resolvedCustCoords.lat, resolvedCustCoords.lng], {
+      draggable: true,
+      icon: custIcon,
+      zIndexOffset: 900
+    }).addTo(map);
+
+    const circle = L.circle([resolvedCustCoords.lat, resolvedCustCoords.lng], {
+      radius: 4500,
+      color: '#0D9488',
+      weight: 1.5,
+      dashArray: '6 6',
+      fillColor: '#0D9488',
+      fillOpacity: 0.05
+    }).addTo(map);
+
+    const handlePickedPoint = async (lat, lng) => {
+      setIsReverseLoading(true);
+      const addr = await reverseGeocodeCoords(lat, lng);
+      setIsReverseLoading(false);
+      emitLocationUpdate(addr, Number(lat.toFixed(6)), Number(lng.toFixed(6)));
+    };
+
+    custMarker.on('dragend', () => {
+      const p = custMarker.getLatLng();
+      handlePickedPoint(p.lat, p.lng);
+    });
+
+    map.on('click', (e) => {
+      custMarker.setLatLng(e.latlng);
+      handlePickedPoint(e.latlng.lat, e.latlng.lng);
+    });
+
+    techLayerRef.current = L.layerGroup().addTo(map);
+    mapRef.current = map;
+    custMarkerRef.current = custMarker;
+    radiusCircleRef.current = circle;
+
+    setTimeout(() => map.invalidateSize(), 150);
+
+    return () => {
+      map.remove();
+      mapRef.current = null;
+    };
+  }, []);
+
+  // 2. Di chuyển mượt ghim Khách hàng khi chọn địa chỉ từ ô Autocomplete
+  useEffect(() => {
+    const map = mapRef.current;
+    const custMarker = custMarkerRef.current;
+    const circle = radiusCircleRef.current;
+    if (!map || !custMarker || !circle) return;
+
+    const { lat, lng } = resolvedCustCoords;
+    custMarker.setLatLng([lat, lng]);
+    circle.setLatLng([lat, lng]);
+    map.flyTo([lat, lng], Math.max(map.getZoom(), 14), { duration: 0.75 });
+  }, [resolvedCustCoords.lat, resolvedCustCoords.lng]);
+
+  // 3. Vẽ các Ghim Kỹ thuật viên xung quanh trên bản đồ thật
+  useEffect(() => {
+    const L = window.L;
+    const layer = techLayerRef.current;
+    if (!L || !layer) return;
+
+    layer.clearLayers();
+
+    techPins.forEach((tech) => {
+      const isSelected = activeTech?.id === tech.id;
+      const bg = isSelected ? '#0D9488' : tech.isAvailable ? '#0F172A' : '#64748B';
+      const ring = isSelected ? '0 0 0 4px rgba(13,148,136,0.28)' : '0 3px 8px rgba(15,23,42,0.28)';
+
+      const icon = L.divIcon({
+        className: 'radix-tech-marker',
+        html: `
+          <div style="display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:9999px;background:${bg};color:#FFFFFF;border:2px solid #FFFFFF;box-shadow:${ring};font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:700;white-space:nowrap;cursor:pointer;">
+            <span>#${tech.rank}</span>
+            <span style="color:#FBBF24;">★</span>
+            <span>${tech.matchingScore}</span>
+          </div>
+        `,
+        iconSize: [74, 28],
+        iconAnchor: [37, 14]
+      });
+
+      const m = L.marker([tech.lat, tech.lng], {
+        icon,
+        zIndexOffset: isSelected ? 800 : 500
+      });
+
+      m.on('click', (ev) => {
+        L.DomEvent.stopPropagation(ev);
+        setSelectedTechId(tech.id);
+      });
+
+      layer.addLayer(m);
+    });
+  }, [techPins, activeTech?.id]);
+
+  // 4. Tính toán & vẽ đường lộ trình xe chạy thực tế (OSRM) từ Thợ đang chọn -> Nhà khách
+  useEffect(() => {
+    const L = window.L;
+    const map = mapRef.current;
+    if (!L || !map) return;
+
+    if (routeLineRef.current) {
+      map.removeLayer(routeLineRef.current);
+      routeLineRef.current = null;
+    }
+
+    if (!activeTech) {
+      setRouteInfo(null);
+      return;
+    }
+
+    let cancelled = false;
+    const loadRoute = async () => {
+      const route = await fetchDrivingRoute(
+        activeTech.lat,
+        activeTech.lng,
+        resolvedCustCoords.lat,
+        resolvedCustCoords.lng
+      );
+      if (cancelled || !mapRef.current) return;
+
+      setRouteInfo(route);
+      const polyline = L.polyline(route.coordinates, {
+        color: '#1D4ED8',
+        weight: 4.5,
+        opacity: 0.9,
+        lineCap: 'round',
+        lineJoin: 'round',
+        dashArray: route.isRealRoad ? null : '8 6'
+      }).addTo(mapRef.current);
+
+      // Hiệu ứng vẽ tia lộ trình xe chạy từ vị trí Thợ -> Nhà Khách trong 620ms
+      if (route.isRealRoad) {
+        const pathEl = polyline.getElement?.();
+        if (pathEl && typeof pathEl.getTotalLength === 'function') {
+          const totalLen = pathEl.getTotalLength();
+          if (totalLen > 0) {
+            pathEl.style.transition = 'none';
+            pathEl.style.strokeDasharray = `${totalLen} ${totalLen}`;
+            pathEl.style.strokeDashoffset = `${totalLen}`;
+            pathEl.getBoundingClientRect();
+            pathEl.style.transition =
+              'stroke-dashoffset 620ms cubic-bezier(0.22, 1, 0.36, 1)';
+            pathEl.style.strokeDashoffset = '0';
+          }
+        }
+      }
+
+      routeLineRef.current = polyline;
+    };
+
+    loadRoute();
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    activeTech?.id,
+    activeTech?.lat,
+    activeTech?.lng,
+    resolvedCustCoords.lat,
+    resolvedCustCoords.lng
+  ]);
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
-      {/* Top Bar */}
-      <div className="px-5 py-3.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+    <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+      {/* Header Bản đồ Điều phối */}
+      <div className="px-4 py-3 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 bg-slate-50/70">
         <div className="flex items-center gap-2">
-          <Radar className="w-4 h-4 text-teal-600" />
-          <h3 className="text-sm font-bold text-slate-900">
-            Bản đồ Tọa độ Không gian (PostGIS · Bán kính 15 km Đà Nẵng)
-          </h3>
+          <div className="w-7 h-7 rounded-lg bg-teal-50 border border-teal-200 flex items-center justify-center text-teal-700">
+            <Radar className="w-4 h-4" />
+          </div>
+          <div>
+            <h3 className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+              <span>Bản đồ Đường phố &amp; Lộ trình Thợ TP. Đà Nẵng</span>
+              <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-mono">
+                PostGIS + OSRM Live
+              </span>
+            </h3>
+            <p className="text-[11px] text-slate-500">
+              {isReverseLoading
+                ? 'Đang xác định tên đường tại vị trí bạn vừa ghim...'
+                : 'Kéo thả ghim KH (xanh dương) hoặc bấm chọn thợ trên bản đồ để xem đường xe chạy'}
+            </p>
+          </div>
         </div>
-        <span className="text-[11px] font-mono text-slate-500">
-          Tâm khách: {custCoords.lat.toFixed(4)}°N, {custCoords.lng.toFixed(4)}°E · Bấm tên quận để đổi vị trí
+
+        <span className="text-[11px] font-mono font-semibold text-slate-500">
+          {resolvedCustCoords.lat.toFixed(4)}°N, {resolvedCustCoords.lng.toFixed(4)}°E
         </span>
       </div>
 
-      {/* Interactive Cartographic Canvas */}
-      <div className="relative bg-[#EFF6FA] w-full overflow-x-auto">
-        <svg
-          viewBox={`0 0 ${BOUNDS.w} ${BOUNDS.h}`}
-          className="w-full min-w-[500px] h-auto block select-none"
-        >
-          {/* Landmass Polygon of Da Nang Coastline & Han River */}
-          <path
-            d="M 0,48 L 150,42 C 215,58 265,62 325,52 L 395,28 C 445,16 505,18 545,42 C 562,58 552,92 542,126 L 598,248 L 625,340 L 0,340 Z"
-            fill="#F8FAFC"
-            stroke="#CBD5E1"
-            strokeWidth="1.2"
-          />
+      {/* Vùng Bản đồ Thực tế Leaflet */}
+      <div className="relative">
+        <div ref={mapElRef} className="w-full h-[330px] sm:h-[360px] bg-slate-100 z-0" />
 
-          {/* Han River Ribbon */}
-          <path
-            d="M 382,340 C 388,265 404,205 415,148 C 422,108 420,68 402,32"
-            fill="none"
-            stroke="#BAE6FD"
-            strokeWidth="14"
-            strokeLinecap="round"
-          />
-
-          {/* Subtle Coordinate Grid */}
-          {[90, 170, 250].map((gy) => (
-            <line
-              key={gy}
-              x1="0"
-              y1={gy}
-              x2={BOUNDS.w}
-              y2={gy}
-              stroke="#E2E8F0"
-              strokeDasharray="3 4"
-              strokeWidth="1"
-            />
-          ))}
-          {[160, 320, 480, 620].map((gx) => (
-            <line
-              key={gx}
-              x1={gx}
-              y1="0"
-              x2={gx}
-              y2={BOUNDS.h}
-              stroke="#E2E8F0"
-              strokeDasharray="3 4"
-              strokeWidth="1"
-            />
-          ))}
-
-          {/* Sea Label */}
-          <text
-            x="638"
-            y="88"
-            textAnchor="middle"
-            className="fill-sky-500/70 text-[10px] font-semibold tracking-wider"
-          >
-            BIỂN ĐÀ NẴNG
-          </text>
-          <text
-            x="435"
-            y="196"
-            className="fill-sky-600/70 text-[9px] font-medium"
-          >
-            Sông Hàn
-          </text>
-
-          {/* Clickable District Labels */}
-          {DISTRICT_ANCHORS.map((d) => {
-            const pt = projectLatLng(d.lat, d.lng);
-            const isCurrentDistrict = customerAddress
-              .toLowerCase()
-              .includes(d.name.toLowerCase());
-            return (
-              <g
-                key={d.name}
-                onClick={() => onChangeAddress?.(d.sampleAddr)}
-                className="cursor-pointer group"
-              >
-                <rect
-                  x={pt.x - 42}
-                  y={pt.y + 14}
-                  width="84"
-                  height="18"
-                  rx="6"
-                  fill={isCurrentDistrict ? '#DBEAFE' : '#FFFFFF'}
-                  fillOpacity="0.9"
-                  stroke={isCurrentDistrict ? '#2563EB' : '#E2E8F0'}
-                  strokeWidth="1"
-                />
-                <text
-                  x={pt.x}
-                  y={pt.y + 26}
-                  textAnchor="middle"
-                  className={`text-[10px] font-semibold ${
-                    isCurrentDistrict ? 'fill-blue-800' : 'fill-slate-500'
-                  }`}
-                >
-                  {d.name}
-                </text>
-              </g>
-            );
-          })}
-
-          {/* 15km Scan Radius Circle around Customer */}
-          <circle
-            cx={custPt.x}
-            cy={custPt.y}
-            r="118"
-            fill="#0D9488"
-            fillOpacity="0.05"
-            stroke="#0D9488"
-            strokeOpacity="0.35"
-            strokeDasharray="5 5"
-            strokeWidth="1.2"
-          />
-
-          {/* Route Line from Customer to Focused / #1 Technician */}
-          {focusedPin && (
-            <line
-              x1={custPt.x}
-              y1={custPt.y}
-              x2={focusedPin.x}
-              y2={focusedPin.y}
-              stroke="#2563EB"
-              strokeWidth="2"
-              strokeDasharray="5 4"
-            />
-          )}
-
-          {/* Technician Pins */}
-          {techPins.map((pin) => {
-            const isSelected = focusedPin?.tech.id === pin.tech.id;
-            return (
-              <g
-                key={pin.tech.id}
-                onClick={() => setActivePinId(pin.tech.id)}
-                className="cursor-pointer"
-              >
-                <circle
-                  cx={pin.x}
-                  cy={pin.y}
-                  r={isSelected ? 15 : 12}
-                  fill={pin.isBest ? '#0D9488' : '#2563EB'}
-                  stroke="#FFFFFF"
-                  strokeWidth="2.5"
-                />
-                <text
-                  x={pin.x}
-                  y={pin.y + 3.5}
-                  textAnchor="middle"
-                  className="fill-white font-mono text-[9px] font-bold"
-                >
-                  {Math.round(pin.tech.matchingScore)}
-                </text>
-                {pin.tech.isAvailable && (
-                  <circle
-                    cx={pin.x + 10}
-                    cy={pin.y - 10}
-                    r="4"
-                    fill="#10B981"
-                    stroke="#FFFFFF"
-                    strokeWidth="1.5"
-                  />
-                )}
-              </g>
-            );
-          })}
-
-          {/* Customer Center Marker */}
-          <g>
-            <circle
-              cx={custPt.x}
-              cy={custPt.y}
-              r="16"
-              fill="#E11D48"
-              fillOpacity="0.16"
-            />
-            <circle
-              cx={custPt.x}
-              cy={custPt.y}
-              r="8"
-              fill="#E11D48"
-              stroke="#FFFFFF"
-              strokeWidth="2.5"
-            />
-            <text
-              x={custPt.x}
-              y={custPt.y - 13}
-              textAnchor="middle"
-              className="fill-rose-700 text-[10px] font-bold"
-            >
-              Vị trí của bạn
-            </text>
-          </g>
-        </svg>
-      </div>
-
-      {/* Selected Pin Quick Bar */}
-      {focusedPin && (
-        <div className="px-5 py-3 bg-slate-50 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-3 text-xs">
-          <div className="flex items-center gap-3 min-w-0">
-            <img
-              src={focusedPin.tech.avatar}
-              alt={focusedPin.tech.fullName}
-              className="w-9 h-9 rounded-xl object-cover border border-slate-200 flex-shrink-0"
-            />
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <span className="font-bold text-slate-900 truncate">
-                  {focusedPin.tech.fullName}
-                </span>
-                {focusedPin.isBest && (
-                  <span className="px-2 py-0.5 rounded bg-teal-600 text-white text-[10px] font-semibold">
-                    Đề xuất #1
+        {/* Thẻ nổi Lộ trình xe chạy từ Thợ -> Nhà khách */}
+        {activeTech && (
+          <div className="absolute bottom-3 left-3 right-3 bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-xl p-3 shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 z-[400]">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <img
+                src={activeTech.avatar}
+                alt={activeTech.fullName}
+                className="w-10 h-10 rounded-xl object-cover border border-slate-200 flex-shrink-0"
+              />
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <span className="px-1.5 py-0.5 rounded bg-teal-600 text-white font-mono text-[10px] font-bold">
+                    Hạng #{activeTech.rank}
                   </span>
-                )}
-              </div>
-              <div className="flex items-center gap-2 text-[11px] text-slate-500">
-                <span className="inline-flex items-center gap-1 font-mono text-blue-700 font-semibold">
-                  <Navigation className="w-3 h-3" />
-                  {focusedPin.tech.distanceKm} km
-                </span>
-                <span>·</span>
-                <span className="inline-flex items-center gap-0.5">
-                  <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
-                  {focusedPin.tech.rating}
-                </span>
-                <span>·</span>
-                <span className="font-mono font-semibold text-teal-700">
-                  Điểm MCDM: {focusedPin.tech.matchingScore}/100
-                </span>
+                  <p className="text-xs font-bold text-slate-900 truncate">
+                    {activeTech.fullName}
+                  </p>
+                  <span className="inline-flex items-center gap-0.5 text-[11px] font-bold text-amber-600">
+                    <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
+                    {activeTech.rating}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-2 text-[11px] text-slate-600 mt-0.5 flex-wrap">
+                  <span className="inline-flex items-center gap-1 font-semibold text-blue-700">
+                    <Car className="w-3.5 h-3.5" />
+                    {routeInfo
+                      ? `Lộ trình xe chạy: ${routeInfo.distanceKm} km · ~${routeInfo.durationMin} phút`
+                      : `Cách ${activeTech.distanceKm} km`}
+                  </span>
+                  <span>•</span>
+                  <span className="font-mono font-semibold text-teal-700">
+                    Điểm ghép: {activeTech.matchingScore}/100
+                  </span>
+                </div>
               </div>
             </div>
-          </div>
 
-          <button
-            type="button"
-            onClick={() => onSelectTechnician?.(focusedPin.tech)}
-            className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs inline-flex items-center gap-1 transition-colors flex-shrink-0"
-          >
-            <span>Đặt lịch thợ này</span>
-            <ChevronRight className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      )}
+            {onSelectTechnician && (
+              <button
+                type="button"
+                onClick={() => onSelectTechnician(activeTech)}
+                className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center justify-center gap-1 flex-shrink-0 transition-colors shadow-2xs"
+              >
+                <span>Đặt thợ này</span>
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Thanh chọn nhanh 6 Quận trung tâm Đà Nẵng */}
+      <div className="px-4 py-2.5 bg-slate-50 border-t border-slate-100 flex items-center gap-1.5 overflow-x-auto">
+        <span className="text-[11px] font-semibold text-slate-500 flex items-center gap-1 mr-1 whitespace-nowrap">
+          <Navigation className="w-3 h-3 text-blue-600" />
+          Di chuyển nhanh:
+        </span>
+        {DISTRICT_ANCHORS.map((d) => {
+          const isCurrent = (customerAddress || '')
+            .toLowerCase()
+            .includes(d.name.toLowerCase());
+          return (
+            <button
+              key={d.name}
+              type="button"
+              onClick={() => emitLocationUpdate(d.sampleAddr, d.lat, d.lng)}
+              className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap transition-colors border ${
+                isCurrent
+                  ? 'bg-blue-600 text-white border-blue-600'
+                  : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+              }`}
+            >
+              <MapPin className="w-2.5 h-2.5 inline mr-1 -mt-0.5" />
+              {d.name}
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 };

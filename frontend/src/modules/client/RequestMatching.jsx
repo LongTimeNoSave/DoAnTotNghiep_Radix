@@ -12,6 +12,7 @@ import { RatingStars } from '../../components/common/RatingStars';
 import { Modal } from '../../components/common/Modal';
 import { AutoDispatchModal } from '../../components/common/AutoDispatchModal';
 import { DaNangDispatchMap } from '../../components/common/DaNangDispatchMap';
+import { AddressAutocompleteInput } from '../../components/common/AddressAutocompleteInput';
 import {
   normalizeCertificatesList,
   evaluateWorkerCompliance
@@ -56,13 +57,20 @@ export const RequestMatching = () => {
   const { currentUser, isAuthenticated, role } = useAuth();
 
   const initialCat = searchParams.get('cat') || searchParams.get('category') || 'electric';
-  const initialAddr = searchParams.get('addr') || (currentUser?.address || 'Đường Nguyễn Văn Linh, Quận Hải Châu, TP. Đà Nẵng');
+  const initialAddr = searchParams.get('addr') || (currentUser?.address || 'Đường Nguyễn Văn Linh, Phường Nam Dương, Quận Hải Châu, TP. Đà Nẵng');
   const initialUrgency = searchParams.get('urgency') || 'immediate';
+  const initialLat = parseFloat(searchParams.get('lat'));
+  const initialLng = parseFloat(searchParams.get('lng'));
 
   const [categoryCode, setCategoryCode] = useState(initialCat);
   const [serviceTitle, setServiceTitle] = useState('');
   const [description, setDescription] = useState('');
   const [customerAddress, setCustomerAddress] = useState(initialAddr);
+  const [customerCoords, setCustomerCoords] = useState(() =>
+    !Number.isNaN(initialLat) && !Number.isNaN(initialLng)
+      ? { lat: initialLat, lng: initialLng }
+      : resolveDaNangCoords(initialAddr)
+  );
   const [urgency, setUrgency] = useState(initialUrgency);
   const [scheduledDateTime, setScheduledDateTime] = useState('2026-11-20T19:30');
   const [techSearchQuery, setTechSearchQuery] = useState('');
@@ -78,8 +86,13 @@ export const RequestMatching = () => {
   // Danh mục hiện tại
   const currentCategory = categories.find(c => c.code === categoryCode) || categories[0];
 
-  const runMatchingEngine = async (catCode, addr) => {
-    const coords = resolveDaNangCoords(addr);
+  const runMatchingEngine = async (catCode, addr, explicitCoords = null) => {
+    const coords =
+      explicitCoords?.lat && explicitCoords?.lng
+        ? explicitCoords
+        : customerCoords?.lat && customerCoords?.lng
+        ? customerCoords
+        : resolveDaNangCoords(addr);
     if (isBackendOnline) {
       try {
         const res = await backendApi.recommendTechnicians({
@@ -99,7 +112,8 @@ export const RequestMatching = () => {
       technicians,
       catCode,
       algorithmWeights,
-      addr
+      addr,
+      coords
     );
     setMatchedList(localResults);
   };
@@ -112,10 +126,10 @@ export const RequestMatching = () => {
     }
   }, [searchParams]);
 
-  // Tính toán đề xuất thợ tự động khi đổi danh mục / trọng số / danh sách thợ
+  // Tính toán đề xuất thợ tự động khi đổi danh mục / tọa độ / trọng số / danh sách thợ
   useEffect(() => {
-    runMatchingEngine(categoryCode, customerAddress);
-  }, [categoryCode, technicians, algorithmWeights, isBackendOnline]);
+    runMatchingEngine(categoryCode, customerAddress, customerCoords);
+  }, [categoryCode, customerCoords.lat, customerCoords.lng, technicians, algorithmWeights, isBackendOnline]);
 
   // Nếu bấm "Gọi thợ ngay" từ Trang chủ (?auto=1) -> kiểm tra xác thực trước khi bật Radar
   useEffect(() => {
@@ -179,13 +193,15 @@ export const RequestMatching = () => {
       ? `${currentCategory.minPrice.toLocaleString('vi-VN')} đ - ${currentCategory.maxPrice.toLocaleString('vi-VN')} đ`
       : '150.000 đ - 450.000 đ';
 
-    await runMatchingEngine(categoryCode, customerAddress);
+    await runMatchingEngine(categoryCode, customerAddress, customerCoords);
 
     return autoDispatchOrder({
       customerId: currentUser?.id || 'usr-client-1',
       customerName: currentUser?.fullName || 'Khách hàng',
       customerPhone: currentUser?.phone || '0912 345 678',
       customerAddress,
+      latitude: customerCoords?.lat,
+      longitude: customerCoords?.lng,
       categoryCode,
       categoryName: currentCategory?.name || 'Sửa chữa tại nhà',
       serviceTitle:
@@ -228,6 +244,8 @@ export const RequestMatching = () => {
       customerName: currentUser?.fullName || 'Khách hàng',
       customerPhone: currentUser?.phone || '0912 345 678',
       customerAddress: customerAddress,
+      latitude: customerCoords?.lat,
+      longitude: customerCoords?.lng,
       categoryCode: categoryCode,
       categoryName: currentCategory.name,
       serviceTitle: serviceTitle || `Sửa chữa ${currentCategory.name}`,
@@ -363,31 +381,23 @@ export const RequestMatching = () => {
               ></textarea>
             </div>
 
-            {/* Địa chỉ nhận thợ */}
+            {/* Địa chỉ nhận thợ (Autocomplete Đà Nẵng + Đồng bộ Bản đồ bên phải) */}
             <div>
               <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wide mb-1.5">
-                Địa chỉ có mặt *
+                Địa chỉ có mặt (Gõ để gợi ý &amp; định vị bản đồ) *
               </label>
-              <div className="relative">
-                <MapPin className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
-                <input
-                  type="text"
-                  required
-                  value={customerAddress}
-                  onChange={(e) => setCustomerAddress(e.target.value)}
-                  placeholder="Số nhà, tên đường, phường, quận..."
-                  className="w-full pl-9 pr-16 py-2.5 rounded-xl bg-slate-50 border border-slate-300 text-sm text-slate-900 focus:bg-white focus:border-blue-600 outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={handleUseRealGps}
-                  title="Lấy tọa độ GPS hiện tại"
-                  className="absolute right-1.5 top-1/2 -translate-y-1/2 px-2 py-1 rounded-lg bg-teal-50 hover:bg-teal-100 text-teal-700 text-[11px] font-bold flex items-center gap-1 transition-colors"
-                >
-                  <LocateFixed className="w-3 h-3" />
-                  <span>GPS</span>
-                </button>
-              </div>
+              <AddressAutocompleteInput
+                required
+                value={customerAddress}
+                onChange={(val) => setCustomerAddress(val)}
+                onSelectPlace={(place) => {
+                  setCustomerAddress(place.fullAddress);
+                  const nextCoords = { lat: place.lat, lng: place.lng };
+                  setCustomerCoords(nextCoords);
+                  runMatchingEngine(categoryCode, place.fullAddress, nextCoords);
+                }}
+                placeholder="Số nhà, tên đường, phường, quận tại Đà Nẵng..."
+              />
             </div>
 
             {/* Mức độ khẩn cấp */}
@@ -463,9 +473,12 @@ export const RequestMatching = () => {
         <div className="lg:col-span-7 space-y-4">
           <DaNangDispatchMap
             customerAddress={customerAddress}
-            onChangeAddress={(addr) => {
-              setCustomerAddress(addr);
-              runMatchingEngine(categoryCode, addr);
+            customerCoords={customerCoords}
+            onChangeLocation={({ fullAddress, lat, lng }) => {
+              setCustomerAddress(fullAddress);
+              const nextCoords = { lat, lng };
+              setCustomerCoords(nextCoords);
+              runMatchingEngine(categoryCode, fullAddress, nextCoords);
             }}
             matchedTechnicians={matchedList}
             onSelectTechnician={handleSelectTech}

@@ -1,7 +1,11 @@
 import { useState, useMemo, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
 import { ApprovalStatusBadge } from '../../components/common/StatusBadge';
+import { AddressAutocompleteInput } from '../../components/common/AddressAutocompleteInput';
+import { CompactMapPicker } from '../../components/common/CompactMapPicker';
+import { resolveDaNangCoords } from '../../services/mockApi';
 import {
   CREDENTIAL_TYPES,
   normalizeCertificatesList,
@@ -23,7 +27,8 @@ import {
   Plus,
   Trash2,
   Upload,
-  Calendar
+  Calendar,
+  KeyRound
 } from 'lucide-react';
 
 export const WorkerProfileReg = () => {
@@ -298,25 +303,26 @@ export const WorkerProfileReg = () => {
     }));
   };
 
-  const handleSubmit = (e) => {
-    e.preventDefault();
+  const saveWorkerData = (skipStrictCompliance = false) => {
     setComplianceError('');
 
-    if (!compliance.isFullyCompliant) {
+    if (!skipStrictCompliance && !compliance.isFullyCompliant) {
       setComplianceError(
-        `Hồ sơ chưa đủ điều kiện pháp lý bắt buộc: Thiếu ${compliance.missingRequirements.join(
+        `Hồ sơ chưa đủ 3 nhóm giấy tờ pháp lý bắt buộc: Thiếu ${compliance.missingRequirements.join(
           '; '
-        )}. Vui lòng bổ sung tại mục Giấy tờ thẩm định bên dưới trước khi gửi duyệt.`
+        )}. Vui lòng bổ sung bên dưới (hoặc bấm "Lưu tạm chuyên môn & khu vực").`
       );
       return;
     }
 
     upsertWorkerProfile?.({
-      id: currentTech?.id || 'tech-1',
+      id: currentTech?.id || currentUser?.id || 'tech-1',
       userId: currentUser?.id || currentTech?.userId || 'tech-1',
       fullName: formData.fullName,
       phone: formData.phone,
       address: formData.address,
+      lat: formData.lat,
+      lng: formData.lng,
       specialty: formData.specialty,
       experienceYears: formData.experienceYears,
       categoryCodes: formData.categoryCodes,
@@ -333,6 +339,11 @@ export const WorkerProfileReg = () => {
     setTimeout(() => {
       setSaveSuccess(false);
     }, 4000);
+  };
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    saveWorkerData(false);
   };
 
   return (
@@ -359,11 +370,17 @@ export const WorkerProfileReg = () => {
             </div>
           </div>
 
-          <div className="flex items-center gap-2 self-start sm:self-auto">
-            <span className="text-xs text-slate-400">Mã đối tác:</span>
-            <span className="font-mono text-xs font-semibold px-2.5 py-1 bg-slate-100 text-slate-700 rounded-lg">
-              {currentTech?.id || 'tech-1'}
+          <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+            <span className="font-mono text-xs font-semibold px-2.5 py-1.5 bg-slate-100 text-slate-600 rounded-xl">
+              ID: {String(currentTech?.id || 'tech-1').slice(0, 8)}
             </span>
+            <Link
+              to="/profile"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition-colors"
+            >
+              <KeyRound className="w-3.5 h-3.5" />
+              <span>Tài khoản &amp; Đổi mật khẩu</span>
+            </Link>
           </div>
         </div>
 
@@ -491,22 +508,50 @@ export const WorkerProfileReg = () => {
               />
             </div>
 
-            <div className="md:col-span-2">
-              <label className="block text-sm font-semibold text-slate-700 mb-1.5">
-                Địa chỉ thường trú / Trạm xuất phát tại Đà Nẵng
+            <div className="md:col-span-2 space-y-2.5">
+              <label className="block text-sm font-semibold text-slate-700">
+                Địa chỉ thường trú / Trạm xuất phát tại Đà Nẵng (Gõ gợi ý &amp; ghim trên bản đồ)
               </label>
-              <div className="relative">
-                <MapPin className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  required
-                  value={formData.address}
-                  onChange={(e) =>
-                    setFormData({ ...formData, address: e.target.value })
-                  }
-                  className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:border-blue-600 text-sm"
-                />
-              </div>
+              <AddressAutocompleteInput
+                required
+                value={formData.address}
+                onChange={(val) =>
+                  setFormData((prev) => ({ ...prev, address: val }))
+                }
+                onSelectPlace={(place) =>
+                  setFormData((prev) => ({
+                    ...prev,
+                    address: place.fullAddress,
+                    lat: place.lat,
+                    lng: place.lng,
+                  }))
+                }
+                placeholder="Gõ số nhà, tên đường tại TP. Đà Nẵng..."
+              />
+              {(() => {
+                const stationCoords =
+                  formData.lat && formData.lng
+                    ? { lat: formData.lat, lng: formData.lng }
+                    : currentTech?.lat && currentTech?.lng
+                    ? { lat: currentTech.lat, lng: currentTech.lng }
+                    : resolveDaNangCoords(formData.address);
+                return (
+                  <CompactMapPicker
+                    lat={stationCoords.lat}
+                    lng={stationCoords.lng}
+                    heightClass="h-52"
+                    label="Kéo thả ghim xanh tới đúng vị trí trạm xuất phát của bạn tại Đà Nẵng"
+                    onPickLocation={({ fullAddress, lat, lng }) =>
+                      setFormData((prev) => ({
+                        ...prev,
+                        address: fullAddress,
+                        lat,
+                        lng,
+                      }))
+                    }
+                  />
+                );
+              })()}
             </div>
           </div>
         </div>
@@ -942,7 +987,16 @@ export const WorkerProfileReg = () => {
           </div>
         )}
 
-        <div className="flex justify-end gap-3 pt-2">
+        <div className="flex flex-wrap justify-end gap-3 pt-2">
+          {!compliance.isFullyCompliant && (
+            <button
+              type="button"
+              onClick={() => saveWorkerData(true)}
+              className="px-5 py-3 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl font-semibold transition-colors text-xs sm:text-sm"
+            >
+              Lưu tạm chuyên môn &amp; khu vực
+            </button>
+          )}
           <button
             type="submit"
             className="px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-semibold shadow-sm transition-colors flex items-center gap-2 text-sm"

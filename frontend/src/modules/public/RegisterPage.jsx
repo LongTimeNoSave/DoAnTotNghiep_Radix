@@ -3,7 +3,8 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useApp } from '../../context/AppContext';
 import { RadixLogo } from '../../components/common/RadixLogo';
-import { Wrench, User, AlertCircle, CheckCircle2, MapPin } from 'lucide-react';
+import { AddressAutocompleteInput } from '../../components/common/AddressAutocompleteInput';
+import { Wrench, User, AlertCircle, CheckCircle2 } from 'lucide-react';
 
 export const RegisterPage = () => {
   const [searchParams] = useSearchParams();
@@ -271,20 +272,23 @@ export const RegisterPage = () => {
 
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wide mb-1" htmlFor="address">
-                    Khu vực tại Đà Nẵng
+                    Địa chỉ tại Đà Nẵng
                   </label>
-                  <div className="relative">
-                    <MapPin className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      id="address"
-                      name="address"
-                      type="text"
-                      value={formData.address}
-                      onChange={handleChange}
-                      placeholder="Quận Hải Châu, TP. Đà Nẵng"
-                      className="w-full pl-9 pr-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-300 text-sm text-slate-900 focus:bg-white focus:border-blue-600 outline-none transition-colors"
-                    />
-                  </div>
+                  <AddressAutocompleteInput
+                    id="address"
+                    showGpsButton={false}
+                    value={formData.address}
+                    onChange={(val) =>
+                      setFormData((prev) => ({ ...prev, address: val }))
+                    }
+                    onSelectPlace={(place) =>
+                      setFormData((prev) => ({
+                        ...prev,
+                        address: place.fullAddress,
+                      }))
+                    }
+                    placeholder="Gõ tên đường, quận..."
+                  />
                 </div>
               </div>
 

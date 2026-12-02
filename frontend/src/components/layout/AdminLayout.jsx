@@ -3,6 +3,7 @@ import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useApp } from '../../context/AppContext';
 import { RadixLogo } from '../common/RadixLogo';
+import { ThemeLangControls } from '../common/ThemeLangControls';
 import { AIChatWidget } from '../common/AIChatWidget';
 import {
   LayoutDashboard,
@@ -551,6 +552,9 @@ export const AdminLayout = () => {
                 )}
               </div>
 
+              {/* Theme (Light/Dark) & Language (VN/EN) Switcher */}
+              <ThemeLangControls compact />
+
               {/* Fullscreen Toggle */}
               <button
                 type="button"
@@ -658,7 +662,9 @@ export const AdminLayout = () => {
               <span className="text-slate-800 font-medium">{currentCrumb}</span>
             </nav>
 
-            <Outlet />
+            <div key={location.pathname} className="radix-page-enter">
+              <Outlet />
+            </div>
           </main>
         </div>
       </div>

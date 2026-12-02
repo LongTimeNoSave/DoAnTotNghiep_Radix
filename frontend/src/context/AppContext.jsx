@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect } from 'react';
+import { createContext, useContext, useState, useEffect, useMemo } from 'react';
 import {
   INITIAL_CATEGORIES,
   INITIAL_TECHNICIANS,
@@ -73,11 +73,34 @@ export const AppProvider = ({ children }) => {
     return saved ? JSON.parse(saved) : INITIAL_USERS;
   });
 
-  // 9. Favorite Technicians (Lưu thợ yêu thích)
-  const [favoriteTechIds, setFavoriteTechIds] = useState(() => {
-    const saved = localStorage.getItem('radix_favorite_techs');
-    return saved ? JSON.parse(saved) : ['tech-1'];
+  // 9. Favorite Technicians theo từng User ID (Mặc định rỗng [], không gán cứng tech-1)
+  const getStoredActiveUserId = () => {
+    try {
+      const u = JSON.parse(localStorage.getItem('radix_auth_user') || 'null');
+      return u?.id || 'guest';
+    } catch {
+      return 'guest';
+    }
+  };
+
+  const [activeFavUserId, setActiveFavUserId] = useState(getStoredActiveUserId);
+  const [favoritesByUser, setFavoritesByUser] = useState(() => {
+    localStorage.removeItem('radix_favorite_techs'); // Xóa dữ liệu mẫu ['tech-1'] cũ gây lệch số đếm
+    try {
+      const saved = localStorage.getItem('radix_favorites_by_user_v2');
+      return saved ? JSON.parse(saved) : {};
+    } catch {
+      return {};
+    }
   });
+
+  // Chỉ tính các ID thợ thực sự tồn tại trong danh sách thợ hiện tại
+  const favoriteTechIds = useMemo(() => {
+    if (!activeFavUserId || activeFavUserId === 'guest') return [];
+    const rawIds = favoritesByUser[activeFavUserId] || [];
+    const validIds = new Set(technicians.map((t) => t.id));
+    return rawIds.filter((id) => validIds.has(id));
+  }, [favoritesByUser, activeFavUserId, technicians]);
 
   // Đồng bộ LocalStorage
   useEffect(() => { localStorage.setItem('radix_categories', JSON.stringify(categories)); }, [categories]);
@@ -88,7 +111,7 @@ export const AppProvider = ({ children }) => {
   useEffect(() => { localStorage.setItem('radix_disputes', JSON.stringify(disputes)); }, [disputes]);
   useEffect(() => { localStorage.setItem('radix_reviews', JSON.stringify(reviews)); }, [reviews]);
   useEffect(() => { localStorage.setItem('radix_users_dn_v2', JSON.stringify(usersList)); }, [usersList]);
-  useEffect(() => { localStorage.setItem('radix_favorite_techs', JSON.stringify(favoriteTechIds)); }, [favoriteTechIds]);
+  useEffect(() => { localStorage.setItem('radix_favorites_by_user_v2', JSON.stringify(favoritesByUser)); }, [favoritesByUser]);
 
   // Hàm đồng bộ toàn diện với Backend theo đúng phân quyền hiện tại (Public / Worker / Admin)
   const refreshBackendData = async () => {
@@ -183,7 +206,24 @@ export const AppProvider = ({ children }) => {
         }
       }
 
-      // 4. Đồng bộ danh sách đơn hàng nếu đã đăng nhập
+      // 4. Đồng bộ danh sách Thợ yêu thích từ PostgreSQL cho Khách hàng đang đăng nhập
+      const currentUid = getStoredActiveUserId();
+      setActiveFavUserId(currentUid);
+      if (token && activeRole === 'customer' && currentUid !== 'guest') {
+        try {
+          const apiFavs = await backendApi.getFavorites();
+          if (Array.isArray(apiFavs)) {
+            setFavoritesByUser((prev) => ({
+              ...prev,
+              [currentUid]: apiFavs.map((f) => f.id),
+            }));
+          }
+        } catch {
+          /* ignore */
+        }
+      }
+
+      // 5. Đồng bộ danh sách đơn hàng nếu đã đăng nhập
       if (token) {
         const apiOrders = await backendApi.getOrders();
         if (Array.isArray(apiOrders) && apiOrders.length > 0) {
@@ -191,6 +231,7 @@ export const AppProvider = ({ children }) => {
         }
       }
     } catch {
+      setActiveFavUserId(getStoredActiveUserId());
       setIsBackendOnline(false);
     }
   };
@@ -199,6 +240,7 @@ export const AppProvider = ({ children }) => {
   useEffect(() => {
     refreshBackendData();
     const handleAuthChange = () => {
+      setActiveFavUserId(getStoredActiveUserId());
       refreshBackendData();
     };
     window.addEventListener('radix-auth-changed', handleAuthChange);
@@ -261,14 +303,41 @@ export const AppProvider = ({ children }) => {
     }
 
     if (isBackendOnline && localStorage.getItem('radix_access_token')) {
+      const coords =
+        orderData.latitude && orderData.longitude
+          ? { lat: orderData.latitude, lng: orderData.longitude }
+          : resolveDaNangCoords(newOrder.customerAddress);
+      const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+        String(orderData.selectedTechnicianId || '')
+      );
       backendApi
         .createOrder({
           category_code: orderData.categoryCode,
+          technician_id: isUuid ? orderData.selectedTechnicianId : undefined,
           service_title: newOrder.serviceTitle,
           description: orderData.description,
           customer_address: newOrder.customerAddress,
+          latitude: coords.lat,
+          longitude: coords.lng,
           urgency: newOrder.urgency,
           scheduled_time: newOrder.scheduledTime,
+        })
+        .then((createdApi) => {
+          if (createdApi?.id) {
+            const mapped = mapOrderFromApi(createdApi);
+            if (newOrder.technicianAvatar) {
+              mapped.technicianAvatar = newOrder.technicianAvatar;
+            }
+            setOrders((prev) =>
+              prev.map((o) => (o.id === newId ? mapped : o))
+            );
+            setChats((prev) => {
+              if (!prev[newId]) return prev;
+              const next = { ...prev, [mapped.id]: prev[newId] };
+              delete next[newId];
+              return next;
+            });
+          }
         })
         .catch(() => {});
     }
@@ -278,7 +347,10 @@ export const AppProvider = ({ children }) => {
 
   // --- Gọi thợ tự động kiểu Grab (1 chạm: Quét Radar -> Ghép thợ #1 -> Tạo đơn nhận ngay) ---
   const autoDispatchOrder = async (orderData) => {
-    const coords = resolveDaNangCoords(orderData.customerAddress);
+    const coords =
+      orderData.latitude && orderData.longitude
+        ? { lat: Number(orderData.latitude), lng: Number(orderData.longitude) }
+        : resolveDaNangCoords(orderData.customerAddress);
     const serviceTitle =
       orderData.serviceTitle || `Gọi thợ nhanh: ${orderData.categoryName}`;
     const description =
@@ -360,7 +432,8 @@ export const AppProvider = ({ children }) => {
         technicians,
         orderData.categoryCode,
         algorithmWeights,
-        orderData.customerAddress
+        orderData.customerAddress,
+        coords
       );
     }
 
@@ -531,9 +604,49 @@ export const AppProvider = ({ children }) => {
   };
 
   // --- Thợ hoàn thành công việc (kèm giải trình nếu vượt giá & tự mở lại trạng thái Rảnh) ---
-  const completeOrder = (orderId, finalPrice, priceNote = '') => {
+  const completeOrder = async (orderId, finalPrice, priceNote = '') => {
+    const cleanPrice = Math.max(0, Math.round(Number(finalPrice) || 250000));
+    const cleanNote = (priceNote || '').trim();
     const targetOrder = orders.find((o) => o.id === orderId);
     const techId = targetOrder?.technicianId;
+
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+      String(orderId || '')
+    );
+
+    if (isBackendOnline && localStorage.getItem('radix_access_token') && isUuid) {
+      try {
+        const updatedApi = await backendApi.completeOrder(
+          orderId,
+          cleanPrice,
+          cleanNote
+        );
+        if (updatedApi?.id) {
+          const mapped = mapOrderFromApi(updatedApi);
+          setOrders((prev) =>
+            prev.map((ord) =>
+              ord.id === orderId
+                ? { ...ord, ...mapped, technicianAvatar: ord.technicianAvatar || mapped.technicianAvatar }
+                : ord
+            )
+          );
+          if (techId) {
+            setTechnicians((prev) =>
+              prev.map((t) => (t.id === techId ? { ...t, isAvailable: true } : t))
+            );
+          }
+          return { success: true };
+        }
+      } catch (err) {
+        const errData = err?.response?.data;
+        if (errData) {
+          const firstMsg = Object.values(errData).flat()[0];
+          if (typeof firstMsg === 'string') {
+            return { success: false, error: firstMsg };
+          }
+        }
+      }
+    }
 
     setOrders((prev) =>
       prev.map((ord) => {
@@ -541,8 +654,8 @@ export const AppProvider = ({ children }) => {
           return {
             ...ord,
             status: 'completed',
-            finalPrice: finalPrice || ord.finalPrice || 250000,
-            priceNote: priceNote || '',
+            finalPrice: cleanPrice,
+            priceNote: cleanNote,
             completedAt: new Date().toISOString(),
           };
         }
@@ -561,9 +674,7 @@ export const AppProvider = ({ children }) => {
       }
     }
 
-    callBackend(() =>
-      backendApi.completeOrder(orderId, finalPrice || 250000, priceNote)
-    );
+    return { success: true };
   };
 
   // --- Khách hàng xác nhận hoàn tất (Kích hoạt BH 30 ngày) & Tùy chọn chấm điểm đánh giá ---
@@ -883,7 +994,10 @@ export const AppProvider = ({ children }) => {
 
   // --- Kỹ thuật viên đăng ký / cập nhật hồ sơ chuyên môn ---
   const upsertWorkerProfile = (profileData) => {
-    const coords = resolveDaNangCoords(profileData.address);
+    const coords =
+      profileData.lat && profileData.lng
+        ? { lat: Number(profileData.lat), lng: Number(profileData.lng) }
+        : resolveDaNangCoords(profileData.address);
     setTechnicians((prev) => {
       const idx = prev.findIndex(
         (t) =>
@@ -973,11 +1087,18 @@ export const AppProvider = ({ children }) => {
     callBackend(() => backendApi.deleteReview(reviewId));
   };
 
-  // --- Lưu / Bỏ lưu thợ yêu thích ---
+  // --- Lưu / Bỏ lưu thợ yêu thích (cô lập riêng cho từng tài khoản khách hàng) ---
   const toggleFavoriteTech = (techId) => {
-    setFavoriteTechIds(prev =>
-      prev.includes(techId) ? prev.filter(id => id !== techId) : [...prev, techId]
-    );
+    const uid = getStoredActiveUserId();
+    if (!uid || uid === 'guest') return;
+    setActiveFavUserId(uid);
+    setFavoritesByUser((prev) => {
+      const currentList = prev[uid] || [];
+      const nextList = currentList.includes(techId)
+        ? currentList.filter((id) => id !== techId)
+        : [...currentList, techId];
+      return { ...prev, [uid]: nextList };
+    });
     callBackend(() => backendApi.toggleFavorite(techId));
   };
 

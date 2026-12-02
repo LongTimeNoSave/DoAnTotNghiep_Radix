@@ -1,4 +1,4 @@
-/* RADIX Trust & Clarity Design System (Stitch + design-taste-frontend --page service) */
+/* RADIX Trust & Clarity Design System — Light & Dark Modes (Cobalt + Teal, No Violet) */
 :root {
   --p-bg: #f8fafc;
   --p-surface: #ffffff;
@@ -18,10 +18,21 @@
   --display-tracking-xl: -0.032em;
 }
 
+html.dark {
+  color-scheme: dark;
+  --p-bg: #0b1120;
+  --p-surface: #111827;
+  --p-border: #1e293b;
+  --p-ink: #f8fafc;
+  --p-body: #cbd5e1;
+  --p-muted: #94a3b8;
+}
+
 body {
   font-family: var(--font-text);
   background-color: var(--p-bg);
   color: var(--p-ink);
+  transition: background-color 0.2s ease, color 0.2s ease;
 }
 
 h1, h2, h3, .font-headline {
@@ -42,10 +53,286 @@ h1, h2, h3, .font-headline {
   line-height: 1.2;
 }
 
-@keyframes heroEnter {
+/* ================= SYSTEM-WIDE DARK MODE SURFACE & INK MAPPING ================= */
+html.dark body,
+html.dark .bg-slate-50,
+html.dark .bg-slate-50\/50,
+html.dark .bg-slate-50\/70,
+html.dark .bg-slate-50\/80,
+html.dark .bg-\[\#F8FAFC\] {
+  background-color: #0b1120 !important;
+}
+
+html.dark .bg-white {
+  background-color: #111827 !important;
+}
+
+html.dark .bg-white\/95 {
+  background-color: rgba(17, 24, 39, 0.94) !important;
+}
+
+html.dark .bg-slate-100 {
+  background-color: #1e293b !important;
+}
+
+html.dark .hover\:bg-slate-50:hover,
+html.dark .hover\:bg-slate-50\/80:hover {
+  background-color: #1e293b !important;
+}
+
+html.dark .hover\:bg-slate-100:hover,
+html.dark .hover\:bg-slate-200:hover {
+  background-color: #334155 !important;
+}
+
+/* Hero & subtle section gradients in Dark Mode */
+html.dark .from-white {
+  --tw-gradient-from: #0b1120 var(--tw-gradient-from-position) !important;
+  --tw-gradient-to: rgba(11, 17, 32, 0) var(--tw-gradient-to-position) !important;
+}
+html.dark .via-white {
+  --tw-gradient-via: #0f172a var(--tw-gradient-via-position) !important;
+}
+html.dark .to-\[\#F8FAFC\],
+html.dark .to-slate-50 {
+  --tw-gradient-to: #0b1120 var(--tw-gradient-to-position) !important;
+}
+
+/* Borders & Dividers */
+html.dark .border-slate-100,
+html.dark .border-slate-200,
+html.dark .border-slate-200\/80,
+html.dark .border-slate-200\/90,
+html.dark .border-slate-300 {
+  border-color: #1e293b !important;
+}
+
+html.dark .divide-slate-100 > :not([hidden]) ~ :not([hidden]),
+html.dark .divide-slate-200 > :not([hidden]) ~ :not([hidden]) {
+  border-color: #1e293b !important;
+}
+
+html.dark .shadow-slate-200\/50,
+html.dark .shadow-slate-200\/60 {
+  --tw-shadow-color: rgba(2, 6, 23, 0.55) !important;
+}
+
+/* Typography Contrast */
+html.dark .text-slate-900,
+html.dark .text-\[\#0F172A\] {
+  color: #f8fafc !important;
+}
+
+html.dark .text-slate-800 {
+  color: #f1f5f9 !important;
+}
+
+html.dark .text-slate-700 {
+  color: #cbd5e1 !important;
+}
+
+html.dark .text-slate-600 {
+  color: #94a3b8 !important;
+}
+
+html.dark .text-slate-500 {
+  color: #94a3b8 !important;
+}
+
+html.dark .text-blue-700 {
+  color: #60a5fa !important;
+}
+
+html.dark .text-blue-800,
+html.dark .text-blue-900 {
+  color: #93c5fd !important;
+}
+
+html.dark .text-teal-700,
+html.dark .text-teal-800,
+html.dark .text-teal-900 {
+  color: #5eead4 !important;
+}
+
+html.dark .text-emerald-700,
+html.dark .text-emerald-800,
+html.dark .text-emerald-900 {
+  color: #6ee7b7 !important;
+}
+
+html.dark .text-amber-700,
+html.dark .text-amber-800,
+html.dark .text-amber-900 {
+  color: #fcd34d !important;
+}
+
+html.dark .text-rose-700,
+html.dark .text-rose-800,
+html.dark .text-rose-900 {
+  color: #fda4af !important;
+}
+
+/* Soft Status & Accent Tints in Dark Mode */
+html.dark .bg-blue-50,
+html.dark .bg-blue-50\/50,
+html.dark .bg-blue-50\/70,
+html.dark .bg-blue-100 {
+  background-color: rgba(37, 99, 235, 0.16) !important;
+}
+html.dark .border-blue-100,
+html.dark .border-blue-200,
+html.dark .border-blue-300 {
+  border-color: rgba(59, 130, 246, 0.35) !important;
+}
+
+html.dark .bg-teal-50,
+html.dark .bg-teal-50\/60,
+html.dark .bg-teal-100 {
+  background-color: rgba(13, 148, 136, 0.16) !important;
+}
+html.dark .border-teal-100,
+html.dark .border-teal-200,
+html.dark .border-teal-200\/80 {
+  border-color: rgba(20, 184, 166, 0.35) !important;
+}
+
+html.dark .bg-emerald-50,
+html.dark .bg-emerald-50\/30,
+html.dark .bg-emerald-50\/70,
+html.dark .bg-emerald-100 {
+  background-color: rgba(16, 185, 129, 0.15) !important;
+}
+html.dark .border-emerald-200 {
+  border-color: rgba(16, 185, 129, 0.35) !important;
+}
+
+html.dark .bg-amber-50,
+html.dark .bg-amber-50\/70,
+html.dark .bg-amber-100 {
+  background-color: rgba(245, 158, 11, 0.15) !important;
+}
+html.dark .border-amber-200,
+html.dark .border-amber-300 {
+  border-color: rgba(245, 158, 11, 0.35) !important;
+}
+
+html.dark .bg-rose-50,
+html.dark .bg-rose-50\/50,
+html.dark .bg-rose-50\/60,
+html.dark .bg-rose-50\/70,
+html.dark .bg-rose-100 {
+  background-color: rgba(244, 63, 94, 0.15) !important;
+}
+html.dark .border-rose-100,
+html.dark .border-rose-200,
+html.dark .border-rose-300 {
+  border-color: rgba(244, 63, 94, 0.35) !important;
+}
+
+/* Form Inputs, Selects & Textareas in Dark Mode */
+html.dark input:not([type='checkbox']):not([type='radio']):not([type='range']),
+html.dark select,
+html.dark textarea {
+  background-color: #0f172a !important;
+  border-color: #334155 !important;
+  color: #f8fafc !important;
+}
+
+html.dark input::placeholder,
+html.dark textarea::placeholder {
+  color: #64748b !important;
+}
+
+html.dark input:disabled {
+  background-color: #1e293b !important;
+  color: #94a3b8 !important;
+}
+
+/* Minimalist Hero Line-Art Sketch — Seamless in both Light & Dark Mode */
+.hero-sketch-art {
+  mix-blend-mode: multiply;
+}
+
+html.dark .hero-sketch-art {
+  mix-blend-mode: normal;
+  filter: invert(0.93) hue-rotate(180deg) contrast(1.04);
+  border-radius: 1rem;
+}
+
+/* Leaflet Interactive Street Map Dark Theme Filter (Keeps Pins & Route Lines Crisp) */
+html.dark .leaflet-tile-pane {
+  filter: invert(0.92) hue-rotate(180deg) brightness(0.88) contrast(1.08);
+}
+
+html.dark .leaflet-control-zoom a {
+  background-color: #1e293b !important;
+  color: #f8fafc !important;
+  border-color: #334155 !important;
+}
+
+/* ================= MOTION & MICRO-INTERACTIONS LAYER (60fps transform/opacity) ================= */
+:root {
+  --m-ease-ui: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --m-ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes heroItemEnter {
   from {
     opacity: 0;
     transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes heroArtSettle {
+  from {
+    opacity: 0;
+    transform: scale(0.97) translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes pageFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes modalBackdropIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes modalPanelIn {
+  from {
+    opacity: 0;
+    transform: scale(0.975) translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes dropdownIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
   }
   to {
     opacity: 1;
@@ -53,8 +340,98 @@ h1, h2, h3, .font-headline {
   }
 }
 
+@keyframes svgStrokeDraw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes stepCurrentRing {
+  0%, 100% {
+    box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.16);
+  }
+  50% {
+    box-shadow: 0 0 0 7px rgba(37, 99, 235, 0.28);
+  }
+}
+
+/* 1. Staggered Hero Entrance (Once on load) */
+.hero-stagger > * {
+  animation: heroItemEnter 0.52s var(--m-ease-enter) both;
+}
+.hero-stagger > *:nth-child(1) { animation-delay: 0ms; }
+.hero-stagger > *:nth-child(2) { animation-delay: 70ms; }
+.hero-stagger > *:nth-child(3) { animation-delay: 130ms; }
+.hero-stagger > *:nth-child(4) { animation-delay: 190ms; }
+.hero-stagger > *:nth-child(5) { animation-delay: 250ms; }
+.hero-stagger > *:nth-child(6) { animation-delay: 310ms; }
+
+.hero-art-settle {
+  animation: heroArtSettle 0.78s var(--m-ease-enter) 100ms both;
+}
+
+/* 2. Smooth Route Page Transition */
+.radix-page-enter {
+  animation: pageFadeIn 0.22s var(--m-ease-enter) both;
+}
+
+/* 3. Modal & Autocomplete Dropdown Entrance */
+.radix-modal-backdrop {
+  animation: modalBackdropIn 0.16s ease-out both;
+}
+.radix-modal-panel {
+  animation: modalPanelIn 0.2s var(--m-ease-enter) both;
+}
+.radix-dropdown-enter {
+  animation: dropdownIn 0.16s var(--m-ease-ui) both;
+}
+
+/* 4. Tactile Card Lift, Arrow Slide & Button Press */
+@media (hover: hover) and (pointer: fine) {
+  .radix-card-hover {
+    transition: transform 0.16s var(--m-ease-ui), border-color 0.16s var(--m-ease-ui), box-shadow 0.16s var(--m-ease-ui);
+  }
+  .radix-card-hover:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 10px 24px -8px rgba(15, 23, 42, 0.09);
+  }
+  html.dark .radix-card-hover:hover {
+    box-shadow: 0 10px 24px -8px rgba(2, 6, 23, 0.55);
+  }
+  .group:hover .radix-arrow,
+  .radix-card-hover:hover .radix-arrow {
+    transform: translateX(3px);
+  }
+}
+
+.radix-arrow {
+  transition: transform 0.15s var(--m-ease-ui);
+}
+
+button:not(:disabled) {
+  transition: transform 0.09s var(--m-ease-ui), background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+button:not(:disabled):active {
+  transform: scale(0.985);
+}
+
+/* 5. Chart Curve Draw & Order Stepper Highlight */
+.radix-chart-line-draw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: svgStrokeDraw 0.85s var(--m-ease-enter) 0.1s forwards;
+}
+
+.radix-step-current {
+  animation: stepCurrentRing 2.4s ease-in-out infinite;
+}
+
 [data-enter] {
-  animation: heroEnter 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: heroItemEnter 0.45s var(--m-ease-enter) both;
 }
 
 @keyframes radarPulse {
@@ -78,8 +455,17 @@ h1, h2, h3, .font-headline {
 
 @media (prefers-reduced-motion: reduce) {
   [data-enter],
+  .hero-stagger > *,
+  .hero-art-settle,
+  .radix-page-enter,
+  .radix-modal-backdrop,
+  .radix-modal-panel,
+  .radix-dropdown-enter,
+  .radix-chart-line-draw,
+  .radix-step-current,
   .radar-ping-1,
   .radar-ping-2 {
-    animation: none;
+    animation: none !important;
+    stroke-dashoffset: 0 !important;
   }
 }

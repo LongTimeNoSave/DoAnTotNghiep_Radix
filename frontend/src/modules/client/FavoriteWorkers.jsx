@@ -1,4 +1,4 @@
-﻿import { useState } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useApp } from '../../context/AppContext';
 import { DirectBookingModal } from '../../components/common/DirectBookingModal';
@@ -20,11 +20,14 @@ export const FavoriteWorkers = () => {
   const [bookingTech, setBookingTech] = useState(null);
   const [profileTech, setProfileTech] = useState(null);
 
-  const savedTechs = technicians.filter(
-    (t) =>
-      favoriteTechIds.includes(t.id) &&
-      (statusFilter === 'all' || t.isAvailable)
+  const allSavedTechs = technicians.filter((t) =>
+    favoriteTechIds.includes(t.id)
   );
+  const availableSavedCount = allSavedTechs.filter((t) => t.isAvailable).length;
+  const savedTechs =
+    statusFilter === 'available'
+      ? allSavedTechs.filter((t) => t.isAvailable)
+      : allSavedTechs;
 
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
@@ -36,7 +39,7 @@ export const FavoriteWorkers = () => {
             <span>Danh sách thợ quen đã lưu</span>
           </span>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight mt-1">
-            Thợ yêu thích của bạn ({favoriteTechIds.length})
+            Thợ yêu thích của bạn ({allSavedTechs.length})
           </h1>
           <p className="text-sm text-slate-500 mt-1">
             Theo dõi nhanh trạng thái rảnh/bận và đặt lịch lại chỉ với 1 lần chạm.
@@ -54,7 +57,7 @@ export const FavoriteWorkers = () => {
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Tất cả ({favoriteTechIds.length})
+              Tất cả ({allSavedTechs.length})
             </button>
             <button
               type="button"
@@ -65,7 +68,7 @@ export const FavoriteWorkers = () => {
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Đang rảnh
+              Đang rảnh ({availableSavedCount})
             </button>
           </div>
 
@@ -84,7 +87,7 @@ export const FavoriteWorkers = () => {
         <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center space-y-3">
           <Heart className="w-12 h-12 text-slate-300 mx-auto" />
           <h3 className="text-base font-bold text-slate-900">
-            {favoriteTechIds.length === 0
+            {allSavedTechs.length === 0
               ? 'Bạn chưa lưu kỹ thuật viên yêu thích nào'
               : 'Không có thợ yêu thích nào đang rảnh lúc này'}
           </h3>

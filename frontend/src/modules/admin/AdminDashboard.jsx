@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useApp } from '../../context/AppContext';
 import { ADMIN_STATS } from '../../data/mockData';
@@ -55,6 +55,45 @@ function buildSmoothSvgPath(points, tension = 0.35) {
   }
   return d;
 }
+
+// Component đếm số KPI mượt mà trong 680ms (tôn trọng định dạng tiền tệ/phần trăm Việt Nam)
+const AnimatedKpiValue = ({ targetNum, decimals = 0, suffix = '', useDotThousands = false }) => {
+  const [val, setVal] = useState(0);
+
+  useEffect(() => {
+    const end = Number(targetNum) || 0;
+    let raf = null;
+    const duration = 680;
+    const startTs = performance.now();
+
+    const step = (now) => {
+      const elapsed = Math.min(1, (now - startTs) / duration);
+      const eased = 1 - Math.pow(1 - elapsed, 3);
+      setVal(end * eased);
+      if (elapsed < 1) {
+        raf = requestAnimationFrame(step);
+      }
+    };
+    raf = requestAnimationFrame(step);
+    return () => {
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, [targetNum]);
+
+  const formatted =
+    decimals > 0
+      ? val.toFixed(decimals).replace('.', decimals === 1 && suffix.includes('tr') ? ',' : '.')
+      : useDotThousands
+      ? Math.round(val).toLocaleString('vi-VN')
+      : String(Math.round(val));
+
+  return (
+    <>
+      {formatted}
+      {suffix}
+    </>
+  );
+};
 
 export const AdminDashboard = () => {
   const { categories, technicians, orders, disputes, approveTechnician } = useApp();
@@ -224,7 +263,10 @@ export const AdminDashboard = () => {
     {
       title: 'Chi phí sửa trung bình',
       period: 'Hôm nay',
-      value: '342.000 ₫',
+      num: 342000,
+      decimals: 0,
+      useDotThousands: true,
+      suffix: ' ₫',
       change: '12.5%',
       progress: 78,
       barColor: 'bg-sky-500',
@@ -232,7 +274,10 @@ export const AdminDashboard = () => {
     {
       title: 'Doanh thu dịch vụ',
       period: 'Tuần này',
-      value: `${monthlyGmvMillion.replace('.', ',')} tr ₫`,
+      num: Number(monthlyGmvMillion),
+      decimals: 1,
+      useDotThousands: false,
+      suffix: ' tr ₫',
       change: '27.5%',
       progress: 44,
       barColor: 'bg-rose-500',
@@ -240,7 +285,10 @@ export const AdminDashboard = () => {
     {
       title: 'Tổng đơn điều phối',
       period: 'Tháng 11',
-      value: totalOrdersCount.toLocaleString('vi-VN'),
+      num: totalOrdersCount,
+      decimals: 0,
+      useDotThousands: true,
+      suffix: '',
       change: '18.7%',
       progress: 74,
       barColor: 'bg-amber-400',
@@ -248,7 +296,10 @@ export const AdminDashboard = () => {
     {
       title: 'Ghép thợ thành công',
       period: 'Toàn kỳ',
-      value: `${ADMIN_STATS.matchSuccessRate}%`,
+      num: Number(ADMIN_STATS.matchSuccessRate),
+      decimals: 1,
+      useDotThousands: false,
+      suffix: '%',
       change: '5.4%',
       progress: 97,
       barColor: 'bg-emerald-500',
@@ -270,7 +321,7 @@ export const AdminDashboard = () => {
         {kpiCards.map((card) => (
           <div
             key={card.title}
-            className="bg-white rounded-xl border border-slate-200/80 p-5 shadow-2xs flex flex-col justify-between"
+            className="bg-white rounded-xl border border-slate-200/80 p-5 shadow-2xs flex flex-col justify-between radix-card-hover"
           >
             <div className="flex items-center justify-between gap-2">
               <span className="text-[13px] font-medium text-slate-600 truncate">
@@ -283,7 +334,12 @@ export const AdminDashboard = () => {
 
             <div className="mt-4 flex items-baseline justify-between gap-2">
               <span className="text-2xl font-semibold text-slate-900 font-mono tabular-nums tracking-tight">
-                {card.value}
+                <AnimatedKpiValue
+                  targetNum={card.num}
+                  decimals={card.decimals}
+                  suffix={card.suffix}
+                  useDotThousands={card.useDotThousands}
+                />
               </span>
               <span className="inline-flex items-center gap-0.5 text-xs font-mono font-medium text-slate-500 tabular-nums">
                 {card.change}
@@ -417,13 +473,16 @@ export const AdminDashboard = () => {
                 strokeLinecap="round"
               />
 
-              {/* Primary Curve (Solid Coral-Rose) */}
+              {/* Primary Curve (Solid Coral-Rose with smooth stroke draw) */}
               <path
+                key={chartPeriod}
                 d={chartGeom.reqPath}
+                pathLength="1"
                 fill="none"
                 stroke="#E11D48"
                 strokeWidth="2.2"
                 strokeLinecap="round"
+                className="radix-chart-line-draw"
               />
 
               {/* Hover Guide & Interactive Columns */}

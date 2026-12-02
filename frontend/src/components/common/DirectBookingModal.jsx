@@ -2,8 +2,11 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
+import { resolveDaNangCoords } from '../../services/mockApi';
 import { Modal } from './Modal';
-import { MapPin, Clock, Calendar, CheckCircle2, Lock } from 'lucide-react';
+import { AddressAutocompleteInput } from './AddressAutocompleteInput';
+import { CompactMapPicker } from './CompactMapPicker';
+import { Clock, Calendar, Lock } from 'lucide-react';
 
 export const DirectBookingModal = ({ technician, isOpen, onClose }) => {
   const { categories, createOrder } = useApp();
@@ -21,7 +24,12 @@ export const DirectBookingModal = ({ technician, isOpen, onClose }) => {
   );
   const [description, setDescription] = useState('');
   const [address, setAddress] = useState(
-    currentUser?.address || 'Đường Nguyễn Văn Linh, Quận Hải Châu, TP. Đà Nẵng'
+    currentUser?.address || 'Đường Nguyễn Văn Linh, Phường Nam Dương, Quận Hải Châu, TP. Đà Nẵng'
+  );
+  const [coords, setCoords] = useState(() =>
+    resolveDaNangCoords(
+      currentUser?.address || 'Đường Nguyễn Văn Linh, Quận Hải Châu, TP. Đà Nẵng'
+    )
   );
   const [urgency, setUrgency] = useState('immediate');
   const [scheduledDateTime, setScheduledDateTime] = useState('Ngày mai, 09:00');
@@ -102,6 +110,8 @@ export const DirectBookingModal = ({ technician, isOpen, onClose }) => {
       customerName: currentUser?.fullName || 'Phan Quốc Huy',
       customerPhone: currentUser?.phone || '0912 345 678',
       customerAddress: address.trim() || 'Quận Hải Châu, TP. Đà Nẵng',
+      latitude: coords.lat,
+      longitude: coords.lng,
       categoryCode: currentCat.code,
       categoryName: currentCat.name,
       serviceTitle: `Đặt trực tiếp: ${currentCat.name}`,
@@ -198,21 +208,30 @@ export const DirectBookingModal = ({ technician, isOpen, onClose }) => {
           {error && <p className="text-xs text-rose-600 mt-1">{error}</p>}
         </div>
 
-        {/* Address */}
-        <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-            Địa chỉ sửa chữa
+        {/* Address + Interactive Map Picker */}
+        <div className="space-y-2.5">
+          <label className="block text-xs font-semibold text-slate-700">
+            Địa chỉ sửa chữa tại TP. Đà Nẵng *
           </label>
-          <div className="relative">
-            <MapPin className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              required
-              value={address}
-              onChange={(e) => setAddress(e.target.value)}
-              className="w-full pl-9 pr-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 text-xs text-slate-900"
-            />
-          </div>
+          <AddressAutocompleteInput
+            required
+            value={address}
+            onChange={setAddress}
+            onSelectPlace={(place) => {
+              setAddress(place.fullAddress);
+              setCoords({ lat: place.lat, lng: place.lng });
+            }}
+            placeholder="Gõ số nhà, tên đường tại Đà Nẵng..."
+          />
+          <CompactMapPicker
+            lat={coords.lat}
+            lng={coords.lng}
+            heightClass="h-44"
+            onPickLocation={({ fullAddress, lat, lng }) => {
+              setAddress(fullAddress);
+              setCoords({ lat, lng });
+            }}
+          />
         </div>
 
         {/* Timing */}

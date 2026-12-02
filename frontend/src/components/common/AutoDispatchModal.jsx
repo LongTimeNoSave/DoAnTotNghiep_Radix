@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import {
   Radar,
@@ -61,7 +62,7 @@ export const AutoDispatchModal = ({
     };
   }, [isOpen]);
 
-  if (!isOpen) return null;
+  if (!isOpen || typeof document === 'undefined') return null;
 
   const handleCancelScanning = () => {
     timersRef.current.forEach(clearTimeout);
@@ -74,14 +75,14 @@ export const AutoDispatchModal = ({
     ? Math.max(8, Math.round((matchedTech.distanceKm || 1.2) * 6))
     : 15;
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+  return createPortal(
+    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
       <div
-        className="fixed inset-0 bg-slate-900/65 backdrop-blur-sm"
+        className="fixed inset-0 bg-slate-900/65 backdrop-blur-xs radix-modal-backdrop"
         onClick={phase === 'scanning' ? undefined : onClose}
       />
 
-      <div className="relative z-10 w-full max-w-md bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden">
+      <div className="relative z-10 w-full max-w-md bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden radix-modal-panel">
         {/* PHASE 1: GRAB-STYLE RADAR SCANNING */}
         {phase === 'scanning' && (
           <div className="p-6 sm:p-8 text-center space-y-6">
@@ -303,6 +304,7 @@ export const AutoDispatchModal = ({
           </div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

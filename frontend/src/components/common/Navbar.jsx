@@ -3,6 +3,7 @@ import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useApp } from '../../context/AppContext';
 import { RadixLogo } from './RadixLogo';
+import { ThemeLangControls } from './ThemeLangControls';
 import {
   Wrench,
   User,
@@ -18,7 +19,6 @@ import {
   Sliders,
   AlertTriangle,
   UserCheck,
-  Search,
   Heart,
   PhoneCall
 } from 'lucide-react';
@@ -148,17 +148,6 @@ export const Navbar = () => {
                 >
                   <Sparkles className="w-4 h-4 text-teal-600" />
                   <span>Đăng yêu cầu &amp; Matching</span>
-                </Link>
-                <Link
-                  to="/technicians"
-                  className={`px-3 py-2 rounded-lg text-sm font-medium transition-colors flex items-center gap-1.5 ${
-                    isActive('/technicians')
-                      ? 'text-blue-700 bg-blue-50 font-semibold'
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                  }`}
-                >
-                  <Search className="w-4 h-4" />
-                  <span>Tìm theo tên</span>
                 </Link>
                 <Link
                   to="/favorites"
@@ -295,12 +284,6 @@ export const Navbar = () => {
                   Trang chủ
                 </Link>
                 <Link
-                  to="/technicians"
-                  className="px-3 py-2 rounded-lg text-sm font-medium text-slate-700 hover:text-slate-900"
-                >
-                  Tìm thợ theo tên
-                </Link>
-                <Link
                   to="/matching"
                   className="px-3 py-2 rounded-lg text-sm font-semibold text-blue-700 hover:text-blue-800"
                 >
@@ -317,11 +300,13 @@ export const Navbar = () => {
           </nav>
 
           {/* Right User / Auth Section */}
-          <div className="flex items-center gap-2.5 flex-shrink-0">
-            <span className="hidden xl:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-teal-50 border border-teal-200/80 text-teal-800 text-xs font-medium">
+          <div className="flex items-center gap-2 flex-shrink-0">
+            <span className="hidden 2xl:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-teal-50 border border-teal-200/80 text-teal-800 text-xs font-medium">
               <PhoneCall className="w-3.5 h-3.5 text-teal-600" />
               <span>Đà Nẵng 24/7</span>
             </span>
+
+            <ThemeLangControls />
 
             {isAuthenticated ? (
               <div className="relative">
@@ -370,8 +355,19 @@ export const Navbar = () => {
                       className="flex items-center gap-2 px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors"
                     >
                       <User className="w-4 h-4 text-slate-400" />
-                      <span>Hồ sơ cá nhân &amp; Đổi mật khẩu</span>
+                      <span>Tài khoản cá nhân &amp; Đổi mật khẩu</span>
                     </Link>
+
+                    {role === 'technician' && (
+                      <Link
+                        to="/worker/profile"
+                        onClick={() => setIsUserDropdownOpen(false)}
+                        className="flex items-center gap-2 px-4 py-2 text-xs font-medium text-teal-700 hover:bg-teal-50/70 transition-colors"
+                      >
+                        <UserCheck className="w-4 h-4 text-teal-600" />
+                        <span>Hồ sơ chuyên môn &amp; Chứng chỉ</span>
+                      </Link>
+                    )}
 
                     {role === 'customer' && (
                       <>
@@ -466,13 +462,6 @@ export const Navbar = () => {
                 Đăng yêu cầu &amp; Tìm thợ
               </Link>
               <Link
-                to="/technicians"
-                onClick={() => setIsMobileMenuOpen(false)}
-                className="block px-3 py-2.5 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-50"
-              >
-                Tìm thợ theo tên
-              </Link>
-              <Link
                 to="/favorites"
                 onClick={() => setIsMobileMenuOpen(false)}
                 className="block px-3 py-2.5 rounded-lg text-sm font-medium text-rose-600 hover:bg-rose-50"
@@ -556,13 +545,6 @@ export const Navbar = () => {
                 className="block px-3 py-2.5 rounded-lg text-sm font-medium text-slate-700"
               >
                 Trang chủ
-              </Link>
-              <Link
-                to="/technicians"
-                onClick={() => setIsMobileMenuOpen(false)}
-                className="block px-3 py-2.5 rounded-lg text-sm font-medium text-slate-700"
-              >
-                Tìm thợ theo tên
               </Link>
               <Link
                 to="/matching"

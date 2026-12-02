@@ -68,24 +68,34 @@ export const WorkerDashboard = () => {
   const [priceNoteError, setPriceNoteError] = useState('');
   const [workerNotice, setWorkerNotice] = useState('');
 
+  const [isCompleting, setIsCompleting] = useState(false);
+  const [workerSuccess, setWorkerSuccess] = useState('');
+
+  const isMyAssignedOrder = (o) =>
+    o.technicianId === myProfile.id ||
+    (myProfile.userId && o.technicianId === myProfile.userId) ||
+    (o.technicianName && o.technicianName === myProfile.fullName);
+
   // Đơn chờ nhận: lọc đúng chuyên môn của thợ & chưa bị thợ này từ chối
   const pendingOrders = orders.filter(
     (o) =>
       o.status === 'pending' &&
-      (!o.technicianId || o.technicianId === myProfile.id) &&
+      (!o.technicianId || isMyAssignedOrder(o)) &&
       (!o.categoryCode || myProfile.categoryCodes?.includes(o.categoryCode)) &&
       !o.declinedByTechIds?.includes(myProfile.id)
   );
 
   // Đơn đang thực hiện: `accepted`, `in_progress`, `completed`
-  const activeOrders = orders.filter(o => 
-    o.technicianId === myProfile.id && ['accepted', 'in_progress', 'completed'].includes(o.status)
+  const activeOrders = orders.filter(
+    (o) =>
+      isMyAssignedOrder(o) &&
+      ['accepted', 'in_progress', 'completed'].includes(o.status)
   );
 
   // Lịch sử hoàn tất hoặc bị hủy: `finished`, `cancelled`
   const finishedOrders = orders.filter(
     (o) =>
-      o.technicianId === myProfile.id &&
+      isMyAssignedOrder(o) &&
       ['finished', 'cancelled'].includes(o.status)
   );
 
@@ -107,11 +117,17 @@ export const WorkerDashboard = () => {
     targetOrderCategory &&
     Number(actualPriceInput) > Number(targetOrderCategory.maxPrice);
 
-  const handleConfirmComplete = (e) => {
+  const handleConfirmComplete = async (e) => {
     e.preventDefault();
     if (!completeOrderTarget) return;
 
-    if (isOverPriceCeiling && priceNoteInput.trim().length < 8) {
+    const numericPrice = Number(actualPriceInput);
+    if (Number.isNaN(numericPrice) || numericPrice < 0) {
+      setPriceNoteError('Vui lòng nhập số tiền nghiệm thu hợp lệ (VNĐ).');
+      return;
+    }
+
+    if (isOverPriceCeiling && priceNoteInput.trim().length < 5) {
       setPriceNoteError(
         `Chi phí vượt trần giá niêm yết tối đa (${targetOrderCategory.maxPrice.toLocaleString(
           'vi-VN'
@@ -120,12 +136,27 @@ export const WorkerDashboard = () => {
       return;
     }
 
-    completeOrder(
+    setIsCompleting(true);
+    const res = await completeOrder(
       completeOrderTarget.id,
-      Number(actualPriceInput),
+      numericPrice,
       priceNoteInput.trim()
     );
+    setIsCompleting(false);
+
+    if (res && res.success === false) {
+      setPriceNoteError(res.error || 'Không thể gửi báo cáo hoàn thành, vui lòng thử lại.');
+      return;
+    }
+
+    const ordNum = completeOrderTarget.orderNumber;
     setCompleteOrderTarget(null);
+    setWorkerSuccess(
+      `Đã báo cáo hoàn thành công việc & gửi báo giá ${numericPrice.toLocaleString(
+        'vi-VN'
+      )} đ cho đơn #${ordNum}!`
+    );
+    setTimeout(() => setWorkerSuccess(''), 4500);
   };
 
   const handleDeclineOrder = (ord) => {
@@ -329,6 +360,13 @@ export const WorkerDashboard = () => {
 
       {/* SECTION 2: CÁC ĐƠN ĐANG NHẬN & CẬP NHẬT TIẾN ĐỘ */}
       <div className="space-y-4">
+        {workerSuccess && (
+          <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
+            <span>{workerSuccess}</span>
+          </div>
+        )}
+
         <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
           <span>Công việc đang nhận &amp; Tiến độ thực hiện</span>
           <span className="text-xs font-mono font-bold bg-blue-100 text-blue-800 px-2 py-0.5 rounded-full">
@@ -380,9 +418,28 @@ export const WorkerDashboard = () => {
                       <strong className="text-blue-600 font-mono">{ord.customerPhone}</strong>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-slate-500">Khoảng giá dự kiến:</span>
-                      <strong className="text-slate-900 font-mono">{ord.estimatedPrice}</strong>
+                      <span className="text-slate-500">
+                        {ord.status === 'completed' && ord.finalPrice != null
+                          ? 'Chi phí đã báo nghiệm thu:'
+                          : 'Khoảng giá dự kiến:'}
+                      </span>
+                      <strong
+                        className={`font-mono ${
+                          ord.status === 'completed' && ord.finalPrice != null
+                            ? 'text-emerald-600'
+                            : 'text-slate-900'
+                        }`}
+                      >
+                        {ord.status === 'completed' && ord.finalPrice != null
+                          ? `${ord.finalPrice.toLocaleString('vi-VN')} đ`
+                          : ord.estimatedPrice}
+                      </strong>
                     </div>
+                    {ord.priceNote && (
+                      <div className="pt-1 border-t border-slate-200/60 text-[11px] text-amber-800">
+                        <strong>Ghi chú vật tư:</strong> {ord.priceNote}
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -508,13 +565,35 @@ export const WorkerDashboard = () => {
               <input
                 type="number"
                 required
-                min={50000}
-                step={10000}
+                min={0}
+                step="any"
                 value={actualPriceInput}
-                onChange={(e) => setActualPriceInput(e.target.value)}
+                onChange={(e) => {
+                  setActualPriceInput(e.target.value);
+                  if (priceNoteError) setPriceNoteError('');
+                }}
                 className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-300 text-base font-mono font-bold text-slate-900 focus:bg-white focus:border-blue-600 outline-none"
               />
-              <span className="text-[11px] text-slate-400 mt-1 block">
+              <div className="flex flex-wrap items-center gap-1.5 mt-2">
+                {[150000, 250000, 350000, 450000].map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => {
+                      setActualPriceInput(preset);
+                      setPriceNoteError('');
+                    }}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-mono font-semibold border transition-colors ${
+                      Number(actualPriceInput) === preset
+                        ? 'bg-blue-600 text-white border-blue-600'
+                        : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    {preset.toLocaleString('vi-VN')} đ
+                  </button>
+                ))}
+              </div>
+              <span className="text-[11px] text-slate-400 mt-1.5 block">
                 Khoảng giá niêm yết ban đầu: {completeOrderTarget.estimatedPrice}
               </span>
             </div>
@@ -566,9 +645,10 @@ export const WorkerDashboard = () => {
               </button>
               <button
                 type="submit"
-                className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-colors shadow-sm"
+                disabled={isCompleting}
+                className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-bold transition-colors shadow-sm"
               >
-                Gửi nghiệm thu cho khách
+                {isCompleting ? 'Đang gửi...' : 'Gửi nghiệm thu cho khách'}
               </button>
             </div>
           </form>

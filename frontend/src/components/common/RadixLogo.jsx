@@ -1,4 +1,8 @@
+import { useUI } from '../../context/UIContext';
+
 export const RadixLogo = ({ size = 36, darkText = false, showSubtitle = true }) => {
+  const ui = useUI();
+  const useLightInk = darkText || ui?.isDark;
   return (
     <div className="flex items-center gap-2.5 flex-shrink-0">
       <svg
@@ -38,7 +42,7 @@ export const RadixLogo = ({ size = 36, darkText = false, showSubtitle = true }) 
           y1="30"
           x2="70"
           y2="70"
-          stroke={darkText ? '#60A5FA' : '#1D4ED8'}
+          stroke={useLightInk ? '#60A5FA' : '#1D4ED8'}
           strokeWidth="7.5"
           strokeLinecap="round"
         />
@@ -47,7 +51,7 @@ export const RadixLogo = ({ size = 36, darkText = false, showSubtitle = true }) 
           y1="30"
           x2="30"
           y2="70"
-          stroke={darkText ? '#60A5FA' : '#1D4ED8'}
+          stroke={useLightInk ? '#60A5FA' : '#1D4ED8'}
           strokeWidth="7.5"
           strokeLinecap="round"
         />
@@ -56,7 +60,7 @@ export const RadixLogo = ({ size = 36, darkText = false, showSubtitle = true }) 
           cy="50"
           r="7.5"
           fill="#0D9488"
-          stroke={darkText ? '#0F172A' : '#FFFFFF'}
+          stroke={useLightInk ? '#0F172A' : '#FFFFFF'}
           strokeWidth="2.5"
         />
       </svg>
@@ -65,14 +69,14 @@ export const RadixLogo = ({ size = 36, darkText = false, showSubtitle = true }) 
         <div className="flex items-center gap-1.5 leading-none">
           <span
             className={`text-lg font-headline font-extrabold tracking-tight ${
-              darkText ? 'text-white' : 'text-slate-900'
+              useLightInk ? 'text-white' : 'text-slate-900'
             }`}
           >
             RADI<span className="text-teal-500">X</span>
           </span>
           <span
             className={`text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded ${
-              darkText
+              useLightInk
                 ? 'bg-teal-500/20 text-teal-300'
                 : 'bg-teal-50 text-teal-700 border border-teal-200/70'
             }`}
@@ -83,7 +87,7 @@ export const RadixLogo = ({ size = 36, darkText = false, showSubtitle = true }) 
         {showSubtitle && (
           <p
             className={`text-[10px] hidden sm:block leading-none mt-1 ${
-              darkText ? 'text-slate-400' : 'text-slate-500'
+              useLightInk ? 'text-slate-400' : 'text-slate-500'
             }`}
           >
             Điều phối thợ tại nhà 15–30 phút

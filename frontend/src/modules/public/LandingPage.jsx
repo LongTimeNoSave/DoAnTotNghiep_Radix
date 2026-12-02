@@ -2,9 +2,10 @@ import { useState, useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
-import { reverseGeocodeDaNang } from '../../services/mockApi';
+import { resolveDaNangCoords } from '../../services/mockApi';
 import { DirectBookingModal } from '../../components/common/DirectBookingModal';
 import { TechnicianProfileModal } from '../../components/common/TechnicianProfileModal';
+import { AddressAutocompleteInput } from '../../components/common/AddressAutocompleteInput';
 import {
   Search,
   MapPin,
@@ -43,8 +44,12 @@ export const LandingPage = () => {
   // Quick Dispatch Form State
   const [selectedCat, setSelectedCat] = useState('electric');
   const [addressInput, setAddressInput] = useState(
-    'Đường Nguyễn Văn Linh, Quận Hải Châu, TP. Đà Nẵng'
+    'Đường Nguyễn Văn Linh, Phường Nam Dương, Quận Hải Châu, TP. Đà Nẵng'
   );
+  const [selectedHeroCoords, setSelectedHeroCoords] = useState({
+    lat: 16.0604,
+    lng: 108.2158,
+  });
   const [urgency, setUrgency] = useState('immediate');
 
   // Search Worker Direct State
@@ -72,27 +77,13 @@ export const LandingPage = () => {
 
   const handleQuickSearch = (e) => {
     e.preventDefault();
+    const coords =
+      selectedHeroCoords?.lat && selectedHeroCoords?.lng
+        ? selectedHeroCoords
+        : resolveDaNangCoords(addressInput);
     navigate(
-      `/matching?cat=${selectedCat}&addr=${encodeURIComponent(addressInput)}&urgency=${urgency}&auto=1`
+      `/matching?cat=${selectedCat}&addr=${encodeURIComponent(addressInput)}&lat=${coords.lat}&lng=${coords.lng}&urgency=${urgency}&auto=1`
     );
-  };
-
-  const handleUseGpsPreset = () => {
-    if ('geolocation' in navigator) {
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          setAddressInput(
-            reverseGeocodeDaNang(pos.coords.latitude, pos.coords.longitude)
-          );
-        },
-        () => {
-          setAddressInput('Đường Bạch Đằng, Quận Hải Châu, TP. Đà Nẵng');
-        },
-        { timeout: 3500 }
-      );
-    } else {
-      setAddressInput('Đường Bạch Đằng, Quận Hải Châu, TP. Đà Nẵng');
-    }
   };
 
   const getCategoryIcon = (code, size = 'w-5 h-5') => {
@@ -119,12 +110,9 @@ export const LandingPage = () => {
       {/* ================= 1. SPLIT HERO SECTION (Stitch + Thumbtack/bTaskee Benchmark) ================= */}
       <section data-screen="free" className="bg-gradient-to-b from-white via-white to-[#F8FAFC] border-b border-slate-200/80 pt-8 pb-14 lg:py-16 lg:min-h-[calc(100vh-100px)] lg:flex lg:items-center">
         <div className="wrap w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div
-            data-enter
-            className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center"
-          >
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
             {/* Left Column (7 Cols) */}
-            <div className="lg:col-span-7 space-y-6">
+            <div className="lg:col-span-7 space-y-6 hero-stagger">
               <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-teal-50 border border-teal-200/80 text-teal-800 text-xs font-bold tracking-wide">
                 <Radar className="w-3.5 h-3.5 text-teal-600" />
                 <span>ĐIỀU PHỐI THỢ TỨC THÌ TẠI TP. ĐÀ NẴNG</span>
@@ -171,28 +159,18 @@ export const LandingPage = () => {
                       htmlFor="hero-addr"
                       className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1"
                     >
-                      Khu vực tại Đà Nẵng
+                      Địa chỉ sửa chữa tại Đà Nẵng
                     </label>
-                    <div className="relative">
-                      <MapPin className="w-4 h-4 text-blue-700 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                      <input
-                        id="hero-addr"
-                        type="text"
-                        value={addressInput}
-                        onChange={(e) => setAddressInput(e.target.value)}
-                        placeholder="Nhập tên đường, quận tại Đà Nẵng..."
-                        className="w-full pl-9 pr-16 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 placeholder:text-slate-400 text-sm focus:bg-white focus:ring-2 focus:ring-blue-700 focus:border-blue-700"
-                      />
-                      <button
-                        type="button"
-                        onClick={handleUseGpsPreset}
-                        title="Định vị nhanh Hải Châu, Đà Nẵng"
-                        className="absolute right-1.5 top-1/2 -translate-y-1/2 px-2 py-1 rounded-lg bg-teal-50 hover:bg-teal-100 text-teal-700 text-[11px] font-bold flex items-center gap-1 transition-colors"
-                      >
-                        <LocateFixed className="w-3 h-3" />
-                        <span>GPS</span>
-                      </button>
-                    </div>
+                    <AddressAutocompleteInput
+                      id="hero-addr"
+                      value={addressInput}
+                      onChange={setAddressInput}
+                      onSelectPlace={(place) => {
+                        setAddressInput(place.fullAddress);
+                        setSelectedHeroCoords({ lat: place.lat, lng: place.lng });
+                      }}
+                      placeholder="Gõ số nhà, tên đường tại Đà Nẵng..."
+                    />
                   </div>
                 </div>
 
@@ -223,16 +201,10 @@ export const LandingPage = () => {
                     </button>
                   </div>
 
-                  <div className="flex items-center gap-2">
-                    <Link
-                      to="/technicians"
-                      className="px-3.5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs sm:text-sm font-semibold transition-colors text-center"
-                    >
-                      Tìm theo tên thợ
-                    </Link>
+                  <div className="flex items-center justify-end gap-2">
                     <button
                       type="submit"
-                      className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-blue-700 to-teal-600 hover:from-blue-800 hover:to-teal-700 active:scale-[0.98] text-white text-xs sm:text-sm font-bold transition-all flex items-center justify-center gap-1.5 shadow-md shadow-blue-700/20"
+                      className="px-5 py-2.5 rounded-xl bg-blue-700 hover:bg-blue-800 active:scale-[0.98] text-white text-xs sm:text-sm font-bold transition-colors flex items-center justify-center gap-1.5 shadow-sm"
                     >
                       <Radar className="w-4 h-4" />
                       <span>Gọi thợ ngay (Ghép tự động)</span>
@@ -272,59 +244,17 @@ export const LandingPage = () => {
               </div>
             </div>
 
-            {/* Right Column (5 Cols): Unobstructed Real Photo + Stitch Live Radar Badges */}
-            <div className="lg:col-span-5 relative">
-              <div className="relative rounded-2xl overflow-hidden bg-slate-200 border border-slate-200 shadow-xl aspect-[4/4.6]">
+            {/* Right Column (5 Cols): Minimalist Architectural Line-Art Sketch (Da Nang Home & Technician) */}
+            <div className="lg:col-span-5 flex flex-col items-center justify-center hero-art-settle">
+              <div className="w-full max-w-md mx-auto">
                 <img
-                  src="https://images.unsplash.com/photo-1621905251189-08b45d6a269e?auto=format&fit=crop&w=1200&q=85"
-                  alt="Kỹ thuật viên RADIX kiểm tra hệ thống điện tại Đà Nẵng"
-                  className="w-full h-full object-cover object-center"
+                  src="/hero-sketch-danang.jpg"
+                  alt="Phác họa kỹ thuật viên sửa chữa điện, nước, điều hòa tại nhà phố Đà Nẵng"
+                  className="w-full h-auto aspect-square object-contain hero-sketch-art select-none"
                 />
-
-                {/* Top-left Active Workers Pill */}
-                <div className="absolute top-3.5 left-3.5 px-3 py-1.5 rounded-full bg-slate-900/85 backdrop-blur-md text-white text-[11px] font-semibold flex items-center gap-2 shadow-md">
-                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-                  <span>{availableCount} thợ sẵn sàng tại Hải Châu &amp; lân cận</span>
-                </div>
-
-                {/* Top-right Rating Badge */}
-                <div className="absolute top-3.5 right-3.5 px-2.5 py-1.5 rounded-xl bg-white/95 backdrop-blur-md border border-slate-200 shadow-md flex items-center gap-1 text-xs font-bold text-slate-900">
-                  <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-                  <span className="font-mono">4.98/5</span>
-                </div>
-
-                {/* Bottom Live Radar Match Card */}
-                <div className="absolute bottom-3.5 left-3.5 right-3.5 bg-white/95 backdrop-blur-md rounded-xl p-3.5 shadow-lg border border-slate-200/90 flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <img
-                      src={
-                        approvedTechs[0]?.avatar ||
-                        'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=200&q=80'
-                      }
-                      alt={approvedTechs[0]?.fullName || 'Nguyễn Văn Tuấn'}
-                      className="w-11 h-11 rounded-xl object-cover border border-slate-200 flex-shrink-0"
-                    />
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-xs font-bold text-slate-900 truncate">
-                          {approvedTechs[0]?.fullName || 'Nguyễn Văn Tuấn'}
-                        </span>
-                        <CheckCircle2 className="w-3.5 h-3.5 text-teal-600 flex-shrink-0" />
-                      </div>
-                      <p className="text-[11px] text-slate-500 truncate">
-                        Điện &amp; Điều hòa · Hải Châu · 0.8 km
-                      </p>
-                    </div>
-                  </div>
-                  <div className="text-right flex-shrink-0">
-                    <span className="inline-block px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
-                      96% Phù hợp
-                    </span>
-                    <div className="text-[10px] font-semibold text-teal-700 mt-0.5">
-                      Đến sau ~12 phút
-                    </div>
-                  </div>
-                </div>
+                <p className="text-center text-xs text-slate-400 mt-2">
+                  Điện dân dụng · Ống nước · Điều hòa · Gia dụng tại 7 quận/huyện Đà Nẵng
+                </p>
               </div>
             </div>
           </div>
@@ -345,10 +275,10 @@ export const LandingPage = () => {
             </div>
             <Link
               to="/matching"
-              className="inline-flex items-center gap-1.5 text-sm font-bold text-blue-700 hover:text-blue-800"
+              className="group inline-flex items-center gap-1.5 text-sm font-bold text-blue-700 hover:text-blue-800"
             >
               <span>Tra cứu &amp; đặt lịch chi tiết</span>
-              <ArrowRight className="w-4 h-4" />
+              <ArrowRight className="w-4 h-4 radix-arrow" />
             </Link>
           </div>
 
@@ -356,7 +286,7 @@ export const LandingPage = () => {
             {categories.map((cat) => (
               <div
                 key={cat.id}
-                className="group bg-white rounded-2xl border border-slate-200 p-6 flex flex-col justify-between transition-all hover:-translate-y-0.5 hover:border-blue-400 hover:shadow-md"
+                className="group bg-white rounded-2xl border border-slate-200 p-6 flex flex-col justify-between radix-card-hover hover:border-blue-400"
               >
                 <div>
                   <div className="flex items-start justify-between gap-3">
@@ -427,10 +357,10 @@ export const LandingPage = () => {
             </div>
             <Link
               to="/matching"
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 active:scale-[0.98] text-white text-xs sm:text-sm font-bold transition-all self-start md:self-auto shadow-xs"
+              className="group inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 active:scale-[0.98] text-white text-xs sm:text-sm font-bold transition-colors self-start md:self-auto shadow-xs"
             >
               <span>Bắt đầu đặt thợ ngay</span>
-              <ArrowRight className="w-4 h-4" />
+              <ArrowRight className="w-4 h-4 radix-arrow" />
             </Link>
           </div>
 

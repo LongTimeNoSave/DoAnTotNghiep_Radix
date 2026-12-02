@@ -334,22 +334,24 @@ export const ClientOrders = () => {
 
                         return (
                           <div key={s.step} className="flex flex-col items-center relative">
-                            {/* Connector line */}
+                            {/* Connector line with smooth animated fill */}
                             {s.step < 5 && (
-                              <div
-                                className={`absolute top-3.5 left-1/2 w-full h-1 -z-0 ${
-                                  currentStep > s.step ? 'bg-blue-600' : 'bg-slate-200'
-                                }`}
-                              ></div>
+                              <div className="absolute top-3.5 left-1/2 w-full h-1 bg-slate-200 -z-0 overflow-hidden">
+                                <div
+                                  className={`w-full h-full bg-blue-600 origin-left transition-transform duration-500 ease-out ${
+                                    currentStep > s.step ? 'scale-x-100' : 'scale-x-0'
+                                  }`}
+                                />
+                              </div>
                             )}
 
                             {/* Node */}
                             <div
-                              className={`w-7 h-7 rounded-full flex items-center justify-center font-bold text-xs relative z-10 ${
+                              className={`w-7 h-7 rounded-full flex items-center justify-center font-bold text-xs relative z-10 transition-colors duration-300 ${
                                 isDone
                                   ? 'bg-blue-600 text-white'
                                   : 'bg-slate-200 text-slate-500'
-                              } ${isCurrent ? 'ring-4 ring-blue-100' : ''}`}
+                              } ${isCurrent ? 'radix-step-current' : ''}`}
                             >
                               {s.step}
                             </div>

@@ -105,7 +105,7 @@ class TechnicianProfileSerializer(serializers.ModelSerializer):
     full_name = serializers.CharField(source='user.full_name', read_only=True)
     email = serializers.EmailField(source='user.email', read_only=True)
     phone = serializers.CharField(source='user.phone', read_only=True)
-    avatar_url = serializers.URLField(source='user.avatar_url', read_only=True)
+    avatar_url = serializers.CharField(source='user.avatar_url', read_only=True)
     category_codes = serializers.SlugRelatedField(
         source='categories',
         many=True,
@@ -156,8 +156,12 @@ class CustomerProfileSerializer(serializers.ModelSerializer):
 
 class ProfileSerializer(serializers.ModelSerializer):
     full_name = serializers.ReadOnlyField()
+    avatar_url = serializers.CharField(required=False, allow_blank=True, allow_null=True)
     customer_profile = CustomerProfileSerializer(required=False)
     technician_profile = TechnicianProfileSerializer(read_only=True)
+    address = serializers.CharField(write_only=True, required=False, allow_blank=True)
+    latitude = serializers.FloatField(write_only=True, required=False, allow_null=True)
+    longitude = serializers.FloatField(write_only=True, required=False, allow_null=True)
 
     class Meta:
         model = User
@@ -171,22 +175,52 @@ class ProfileSerializer(serializers.ModelSerializer):
             'phone',
             'role',
             'avatar_url',
+            'address',
+            'latitude',
+            'longitude',
             'customer_profile',
             'technician_profile',
         )
         read_only_fields = ('id', 'username', 'role')
 
+    def validate_email(self, value):
+        qs = User.objects.filter(email=value).exclude(pk=self.instance.pk)
+        if qs.exists():
+            raise serializers.ValidationError('Email này đã được sử dụng bởi tài khoản khác.')
+        return value
+
     def update(self, instance, validated_data):
-        cust_data = validated_data.pop('customer_profile', None)
+        cust_data = validated_data.pop('customer_profile', None) or {}
+        direct_address = validated_data.pop('address', None)
+        direct_lat = validated_data.pop('latitude', None)
+        direct_lng = validated_data.pop('longitude', None)
+
         for attr, val in validated_data.items():
             setattr(instance, attr, val)
         instance.save()
 
-        if cust_data is not None and instance.role == 'customer':
+        resolved_addr = direct_address if direct_address is not None else cust_data.get('address')
+        resolved_lat = direct_lat if direct_lat is not None else cust_data.get('latitude')
+        resolved_lng = direct_lng if direct_lng is not None else cust_data.get('longitude')
+
+        if instance.role == 'customer':
             profile, _ = CustomerProfile.objects.get_or_create(user=instance)
-            for attr, val in cust_data.items():
-                setattr(profile, attr, val)
+            if resolved_addr is not None:
+                profile.address = resolved_addr
+            if resolved_lat is not None:
+                profile.latitude = resolved_lat
+            if resolved_lng is not None:
+                profile.longitude = resolved_lng
             profile.save()
+        elif instance.role == 'technician':
+            tech_profile, _ = TechnicianProfile.objects.get_or_create(user=instance)
+            if resolved_addr is not None:
+                tech_profile.address = resolved_addr
+            if resolved_lat is not None:
+                tech_profile.latitude = resolved_lat
+            if resolved_lng is not None:
+                tech_profile.longitude = resolved_lng
+            tech_profile.save()
 
         return instance
 
