@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
+import { resolveAvatarSrc } from '../../utils/avatarUtils';
 import {
   Send,
   Phone,
@@ -9,8 +10,37 @@ import {
   Wrench,
   ShieldCheck,
   Image as ImageIcon,
-  MapPin
+  MapPin,
+  ZoomIn
 } from 'lucide-react';
+
+// Nén ảnh phía trình duyệt trước khi gửi (tối đa 960px, JPEG 0.8) để gửi nhanh và nhẹ CSDL
+const compressChatImage = (file, maxWidth = 960, quality = 0.8) =>
+  new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Không thể đọc tệp ảnh.'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Định dạng ảnh không hợp lệ.'));
+      img.onload = () => {
+        const scale = img.width > maxWidth ? maxWidth / img.width : 1;
+        const targetW = Math.max(1, Math.round(img.width * scale));
+        const targetH = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = targetW;
+        canvas.height = targetH;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(reader.result);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, targetW, targetH);
+        resolve(canvas.toDataURL('image/jpeg', quality));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
 
 const CUSTOMER_CHIPS = [
   'Dạ anh tới đầu ngõ gọi em ra đón nhé!',
@@ -25,11 +55,21 @@ const WORKER_CHIPS = [
 ];
 
 export const DirectChatModal = ({ isOpen, onClose, order }) => {
-  const { chats, sendMessage, loadOrderMessages, isBackendOnline } = useApp();
+  const {
+    chats,
+    sendMessage,
+    loadOrderMessages,
+    isBackendOnline,
+    setActiveChatOrderId,
+    markChatAsRead
+  } = useApp();
   const { currentUser, role } = useAuth();
 
   const [inputText, setInputText] = useState('');
   const [imagePreview, setImagePreview] = useState(null);
+  const [imageError, setImageError] = useState('');
+  const [isProcessingImage, setIsProcessingImage] = useState(false);
+  const [zoomedImageUrl, setZoomedImageUrl] = useState(null);
   const [isOtherTyping, setIsOtherTyping] = useState(false);
 
   const messagesEndRef = useRef(null);
@@ -45,10 +85,17 @@ export const DirectChatModal = ({ isOpen, onClose, order }) => {
   };
 
   useEffect(() => {
-    if (isOpen) {
+    if (isOpen && orderId) {
+      setActiveChatOrderId(orderId);
+      markChatAsRead(orderId);
       scrollToBottom();
     }
-  }, [isOpen, currentMessages.length, isOtherTyping]);
+    return () => {
+      if (isOpen && orderId) {
+        setActiveChatOrderId(null);
+      }
+    };
+  }, [isOpen, orderId, currentMessages.length, isOtherTyping]);
 
   // Đồng bộ tin nhắn thời gian thực với Backend (Polling 2.5s khi mở modal)
   useEffect(() => {
@@ -75,21 +122,35 @@ export const DirectChatModal = ({ isOpen, onClose, order }) => {
   const peerPhone = isWorker ? order.customerPhone : order.technicianPhone;
 
   const peerAvatar = isWorker
-    ? 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=150&q=80'
-    : order.technicianAvatar ||
-      'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=150&q=80';
+    ? resolveAvatarSrc('')
+    : resolveAvatarSrc(order.technicianAvatar);
 
   const quickChips = isWorker ? WORKER_CHIPS : CUSTOMER_CHIPS;
 
-  const handleImagePick = (e) => {
+  const handleImagePick = async (e) => {
     const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      setImagePreview(reader.result);
-    };
-    reader.readAsDataURL(file);
     e.target.value = '';
+    if (!file) return;
+    setImageError('');
+
+    if (!file.type.startsWith('image/')) {
+      setImageError('Vui lòng chọn tệp hình ảnh (JPG, PNG, WEBP).');
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      setImageError('Ảnh vượt quá 10MB. Vui lòng chọn ảnh nhẹ hơn.');
+      return;
+    }
+
+    setIsProcessingImage(true);
+    try {
+      const compressed = await compressChatImage(file, 960, 0.8);
+      setImagePreview(compressed);
+    } catch (err) {
+      setImageError(err?.message || 'Không thể xử lý ảnh này.');
+    } finally {
+      setIsProcessingImage(false);
+    }
   };
 
   const handleSend = (e) => {
@@ -101,13 +162,10 @@ export const DirectChatModal = ({ isOpen, onClose, order }) => {
     const myName =
       currentUser?.fullName || (isWorker ? 'Kỹ thuật viên' : 'Khách hàng');
 
-    const finalText = imagePreview
-      ? `${text ? text + '\n' : ''}[Đã đính kèm ảnh hiện trường]`
-      : text;
-
-    sendMessage(orderId, finalText, myId, myName);
+    sendMessage(orderId, text, myId, myName, imagePreview || '');
     setInputText('');
     setImagePreview(null);
+    setImageError('');
 
     // Giả lập phản hồi tự động ở chế độ Demo Offline khi Khách nhắn tin
     if (!isBackendOnline && !isWorker && order.technicianName) {
@@ -116,7 +174,9 @@ export const DirectChatModal = ({ isOpen, onClose, order }) => {
         setIsOtherTyping(false);
         sendMessage(
           orderId,
-          `Dạ mình đã nhận được thông tin từ bạn rồi ạ. Mình sẽ lưu ý khi kiểm tra đơn #${order.orderNumber}!`,
+          imagePreview
+            ? `Mình đã xem ảnh hiện trường bạn gửi cho đơn #${order.orderNumber}, sẽ chuẩn bị đúng đồ nghề qua xử lý ngay ạ!`
+            : `Dạ mình đã nhận được thông tin từ bạn rồi ạ. Mình sẽ lưu ý khi kiểm tra đơn #${order.orderNumber}!`,
           order.technicianId || 'usr-tech-1',
           order.technicianName
         );
@@ -216,7 +276,7 @@ export const DirectChatModal = ({ isOpen, onClose, order }) => {
           ) : (
             currentMessages.map((msg) => {
               const myId = currentUser?.id || (isWorker ? 'usr-tech-1' : 'usr-client-1');
-              const isMe = msg.senderId === myId;
+              const isMe = String(msg.senderId) === String(myId);
               const isSystem = msg.senderId === 'system';
 
               if (isSystem) {
@@ -238,13 +298,38 @@ export const DirectChatModal = ({ isOpen, onClose, order }) => {
                     {msg.senderName} • {msg.timestamp}
                   </span>
                   <div
-                    className={`max-w-[78%] rounded-2xl px-4 py-2.5 text-xs sm:text-sm leading-relaxed shadow-2xs whitespace-pre-line ${
+                    className={`max-w-[78%] rounded-2xl text-xs sm:text-sm leading-relaxed shadow-2xs overflow-hidden ${
+                      msg.imageUrl && !msg.text ? 'p-1.5' : 'px-3.5 py-2.5'
+                    } ${
                       isMe
                         ? 'bg-blue-600 text-white rounded-br-xs'
                         : 'bg-white text-slate-900 border border-slate-200 rounded-bl-xs'
                     }`}
                   >
-                    {msg.text}
+                    {msg.imageUrl && (
+                      <button
+                        type="button"
+                        onClick={() => setZoomedImageUrl(msg.imageUrl)}
+                        className={`group relative block overflow-hidden rounded-xl cursor-zoom-in ${
+                          msg.text ? 'mb-2' : ''
+                        }`}
+                        title="Bấm để phóng to ảnh"
+                      >
+                        <img
+                          src={msg.imageUrl}
+                          alt="Ảnh hiện trường"
+                          className="max-h-56 max-w-full rounded-xl object-cover border border-black/10 transition-transform duration-200 group-hover:scale-[1.02]"
+                        />
+                        <span className="absolute bottom-2 right-2 p-1.5 rounded-lg bg-slate-900/70 text-white opacity-0 group-hover:opacity-100 transition-opacity">
+                          <ZoomIn className="w-3.5 h-3.5" />
+                        </span>
+                      </button>
+                    )}
+                    {msg.text && (
+                      <div className="whitespace-pre-line break-words">
+                        {msg.text}
+                      </div>
+                    )}
                   </div>
                 </div>
               );
@@ -264,23 +349,43 @@ export const DirectChatModal = ({ isOpen, onClose, order }) => {
           <div ref={messagesEndRef} />
         </div>
 
-        {/* Image Preview Bar */}
+        {/* Image Error / Preview Bar */}
+        {imageError && (
+          <div className="px-4 py-2 bg-rose-50 border-t border-rose-200 flex items-center justify-between text-xs text-rose-700">
+            <span>{imageError}</span>
+            <button
+              type="button"
+              onClick={() => setImageError('')}
+              className="p-0.5 text-rose-500 hover:text-rose-700"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
         {imagePreview && (
           <div className="px-4 py-2 bg-slate-100 border-t border-slate-200 flex items-center justify-between">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2.5">
               <img
                 src={imagePreview}
                 alt="Ảnh đính kèm"
-                className="w-10 h-10 rounded-lg object-cover border border-slate-300"
+                className="w-12 h-12 rounded-lg object-cover border border-slate-300 cursor-zoom-in"
+                onClick={() => setZoomedImageUrl(imagePreview)}
               />
-              <span className="text-xs font-medium text-slate-700">
-                Ảnh hiện trường đính kèm
-              </span>
+              <div>
+                <p className="text-xs font-semibold text-slate-800">
+                  Ảnh hiện trường sẵn sàng gửi
+                </p>
+                <p className="text-[11px] text-slate-500">
+                  Đã tự động tối ưu dung lượng · Bấm ảnh để xem trước
+                </p>
+              </div>
             </div>
             <button
               type="button"
               onClick={() => setImagePreview(null)}
-              className="p-1 text-slate-500 hover:text-rose-600"
+              aria-label="Gỡ ảnh đính kèm"
+              className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-200 hover:text-rose-600 transition-colors"
             >
               <X className="w-4 h-4" />
             </button>
@@ -316,10 +421,11 @@ export const DirectChatModal = ({ isOpen, onClose, order }) => {
           />
           <button
             type="button"
+            disabled={isProcessingImage}
             onClick={() => fileInputRef.current?.click()}
             title="Đính kèm ảnh hiện trường"
             aria-label="Đính kèm ảnh"
-            className="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 transition-colors flex-shrink-0"
+            className="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 disabled:opacity-50 text-slate-600 transition-colors flex-shrink-0"
           >
             <ImageIcon className="w-4 h-4" />
           </button>
@@ -345,6 +451,29 @@ export const DirectChatModal = ({ isOpen, onClose, order }) => {
           </button>
         </form>
       </div>
+
+      {/* Lightbox phóng to ảnh hiện trường */}
+      {zoomedImageUrl && (
+        <div
+          className="fixed inset-0 z-[120] bg-slate-950/90 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setZoomedImageUrl(null)}
+        >
+          <button
+            type="button"
+            onClick={() => setZoomedImageUrl(null)}
+            aria-label="Đóng xem ảnh"
+            className="absolute top-4 right-4 p-2.5 rounded-full bg-white/15 hover:bg-white/25 text-white transition-colors"
+          >
+            <X className="w-5 h-5" />
+          </button>
+          <img
+            src={zoomedImageUrl}
+            alt="Ảnh hiện trường phóng to"
+            onClick={(e) => e.stopPropagation()}
+            className="max-w-[92vw] max-h-[88vh] rounded-xl object-contain shadow-2xl border border-white/10"
+          />
+        </div>
+      )}
     </div>,
     document.body
   );

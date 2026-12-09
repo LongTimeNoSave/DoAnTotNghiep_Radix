@@ -1,7 +1,5 @@
 import axiosClient from '../api/axiosClient';
-
-const DEFAULT_AVATAR =
-  'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=300&q=80';
+import { resolveAvatarSrc } from '../utils/avatarUtils';
 
 export const mapCategoryFromApi = (cat) => ({
   id: cat.id,
@@ -24,6 +22,8 @@ export const mapTechnicianFromApi = (t) => ({
   experienceYears: t.experience_years ?? 1,
   phone: t.phone || '0905 000 000',
   address: t.address || 'TP. Đà Nẵng',
+  latitude: t.latitude != null ? Number(t.latitude) : undefined,
+  longitude: t.longitude != null ? Number(t.longitude) : undefined,
   distanceKm: t.distance_km ?? 1.2,
   rating: t.reputation_score ?? 5.0,
   reviewsCount: t.reviews_count ?? 0,
@@ -33,7 +33,7 @@ export const mapTechnicianFromApi = (t) => ({
   rejectionReason: t.rejection_reason || '',
   completedJobs: t.completed_jobs ?? 0,
   estimatedEarnings: (t.completed_jobs ?? 0) * 250000,
-  avatar: t.avatar_url || DEFAULT_AVATAR,
+  avatar: resolveAvatarSrc(t.avatar_url),
   certificates: t.certificates || [],
   operatingAreas: t.operating_areas || ['Hải Châu'],
   matchingScore: t.matching_score,
@@ -46,6 +46,8 @@ export const mapOrderFromApi = (o) => ({
   customerName: o.customer_name || 'Khách hàng',
   customerPhone: o.customer_phone || '',
   customerAddress: o.customer_address,
+  latitude: o.latitude,
+  longitude: o.longitude,
   categoryCode: o.category_code,
   categoryName: o.category_name,
   serviceTitle: o.service_title,
@@ -55,20 +57,51 @@ export const mapOrderFromApi = (o) => ({
   estimatedPrice: o.estimated_price,
   finalPrice: o.final_price,
   priceNote: o.price_note || '',
+  paymentMethod: o.payment_method || 'cash',
+  paymentStatus: o.payment_status || (o.status === 'finished' ? 'paid' : 'unpaid'),
+  paymentReference: o.payment_reference || '',
+  paidAt: o.paid_at || null,
   technicianId: o.technician,
   technicianName: o.technician_name,
   technicianPhone: o.technician_phone,
-  technicianAvatar: DEFAULT_AVATAR,
+  technicianAvatar: o.technician ? resolveAvatarSrc(o.technician_avatar_url) : null,
   status: o.status,
   warrantyCode: o.warranty_code,
+  warrantyExpiresAt: o.warranty_expires_at || null,
   cancelReason: o.cancel_reason || '',
   createdAt: o.created_at,
   acceptedAt: o.accepted_at,
   startedAt: o.started_at,
   completedAt: o.completed_at,
   cancelledAt: o.cancelled_at,
-  rating: null,
-  reviewComment: '',
+  rating: o.rating ?? null,
+  reviewComment: o.review_comment || '',
+});
+
+export const mapDisputeFromApi = (d) => ({
+  id: d.id,
+  orderId: d.order_number || d.order,
+  rawOrderId: d.order,
+  customerName: d.customer_name || 'Khách hàng',
+  technicianName: d.technician_name || 'Kỹ thuật viên',
+  categoryName: d.category_name || 'Dịch vụ sửa chữa',
+  issueType: d.issue_type || 'Khiếu nại dịch vụ',
+  description: d.description || '',
+  status: d.status || 'open',
+  resolutionNote: d.resolution_note || '',
+  createdAt: d.created_at,
+});
+
+export const mapReviewFromApi = (r) => ({
+  id: r.id,
+  orderId: r.order_number || r.order,
+  customerName: r.customer_name || 'Khách hàng',
+  technicianId: r.technician,
+  technicianName: r.technician_name || 'Kỹ thuật viên',
+  rating: r.rating,
+  comment: r.comment || '',
+  createdAt: r.created_at,
+  status: r.is_hidden ? 'hidden' : 'visible',
 });
 
 export const backendApi = {
@@ -98,12 +131,16 @@ export const backendApi = {
       final_price: finalPrice,
       price_note: priceNote,
     }),
-  confirmOrder: (id) => axiosClient.post(`/api/orders/${id}/confirm/`),
+  confirmOrder: (id, payload = {}) =>
+    axiosClient.post(`/api/orders/${id}/confirm/`, payload),
   cancelOrder: (id, cancelReason) =>
     axiosClient.post(`/api/orders/${id}/cancel/`, { cancel_reason: cancelReason }),
   getMessages: (orderId) => axiosClient.get(`/api/orders/${orderId}/messages/`),
-  sendMessage: (orderId, text) =>
-    axiosClient.post(`/api/orders/${orderId}/messages/`, { text }),
+  sendMessage: (orderId, text, imageUrl = '') =>
+    axiosClient.post(`/api/orders/${orderId}/messages/`, {
+      text: text || '',
+      image_url: imageUrl || '',
+    }),
   createReview: (payload) => axiosClient.post('/api/reviews/', payload),
   getDisputes: () => axiosClient.get('/api/disputes/'),
   createDispute: (payload) => axiosClient.post('/api/disputes/', payload),
@@ -121,10 +158,13 @@ export const backendApi = {
     ),
   rejectTechnician: (techId, rejection_reason) =>
     axiosClient.post(`/api/admin/technicians/${techId}/reject/`, { rejection_reason }),
+  getWeights: () => axiosClient.get('/api/matching/weights/'),
   updateWeights: (categoryCode, weights) =>
     axiosClient.put(`/api/matching/weights/${categoryCode}/`, weights),
   resolveDispute: (disputeId, resolution_note) =>
     axiosClient.post(`/api/admin/disputes/${disputeId}/resolve/`, { resolution_note }),
+  getAdminReviews: () => axiosClient.get('/api/admin/reviews/'),
+  getAdminStats: () => axiosClient.get('/api/admin/stats/'),
   moderateReview: (reviewId) =>
     axiosClient.post(`/api/admin/reviews/${reviewId}/moderate/`),
   deleteReview: (reviewId) =>

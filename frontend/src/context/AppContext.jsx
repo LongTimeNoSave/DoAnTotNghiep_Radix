@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect, useMemo } from 'react';
+import { createContext, useContext, useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import {
   INITIAL_CATEGORIES,
   INITIAL_TECHNICIANS,
@@ -13,13 +13,17 @@ import {
   backendApi,
   mapCategoryFromApi,
   mapTechnicianFromApi,
-  mapOrderFromApi
+  mapOrderFromApi,
+  mapDisputeFromApi,
+  mapReviewFromApi
 } from '../services/backendApi';
 import {
   matchTechniciansForCategory,
   resolveDaNangCoords
 } from '../services/mockApi';
 import { normalizeCertificatesList } from '../utils/credentialUtils';
+import { resolveAvatarSrc } from '../utils/avatarUtils';
+import { evaluateOrderAcceptConflict } from '../utils/scheduleUtils';
 
 const AppContext = createContext();
 
@@ -34,13 +38,18 @@ export const AppProvider = ({ children }) => {
   // 2. Technicians
   const [technicians, setTechnicians] = useState(() => {
     const saved = localStorage.getItem('radix_technicians_dn_v2');
-    return saved ? JSON.parse(saved) : INITIAL_TECHNICIANS;
+    const list = saved ? JSON.parse(saved) : INITIAL_TECHNICIANS;
+    return list.map((t) => ({ ...t, avatar: resolveAvatarSrc(t.avatar) }));
   });
 
   // 3. Orders
   const [orders, setOrders] = useState(() => {
     const saved = localStorage.getItem('radix_orders_dn_v2');
-    return saved ? JSON.parse(saved) : INITIAL_ORDERS;
+    const list = saved ? JSON.parse(saved) : INITIAL_ORDERS;
+    return list.map((o) => ({
+      ...o,
+      technicianAvatar: o.technicianId ? resolveAvatarSrc(o.technicianAvatar) : null,
+    }));
   });
 
   // 4. Chats (Key: orderId)
@@ -70,7 +79,8 @@ export const AppProvider = ({ children }) => {
   // 8. Users
   const [usersList, setUsersList] = useState(() => {
     const saved = localStorage.getItem('radix_users_dn_v2');
-    return saved ? JSON.parse(saved) : INITIAL_USERS;
+    const list = saved ? JSON.parse(saved) : INITIAL_USERS;
+    return list.map((u) => ({ ...u, avatar: resolveAvatarSrc(u.avatar) }));
   });
 
   // 9. Favorite Technicians theo từng User ID (Mặc định rỗng [], không gán cứng tech-1)
@@ -94,6 +104,25 @@ export const AppProvider = ({ children }) => {
     }
   });
 
+  // 10. Theo dõi tin nhắn chưa đọc giữa Thợ & Khách (lưu theo từng tài khoản)
+  const [activeChatOrderId, setActiveChatOrderId] = useState(null);
+  const activeChatOrderIdRef = useRef(null);
+  useEffect(() => {
+    activeChatOrderIdRef.current = activeChatOrderId;
+  }, [activeChatOrderId]);
+
+  const [chatReadByUser, setChatReadByUser] = useState(() => {
+    try {
+      const saved = localStorage.getItem('radix_chat_read_v1');
+      return saved ? JSON.parse(saved) : {};
+    } catch {
+      return {};
+    }
+  });
+  const [latestIncomingChatToast, setLatestIncomingChatToast] = useState(null);
+  const prevPeerMsgCountRef = useRef({});
+  const toastTimerRef = useRef(null);
+
   // Chỉ tính các ID thợ thực sự tồn tại trong danh sách thợ hiện tại
   const favoriteTechIds = useMemo(() => {
     if (!activeFavUserId || activeFavUserId === 'guest') return [];
@@ -112,6 +141,7 @@ export const AppProvider = ({ children }) => {
   useEffect(() => { localStorage.setItem('radix_reviews', JSON.stringify(reviews)); }, [reviews]);
   useEffect(() => { localStorage.setItem('radix_users_dn_v2', JSON.stringify(usersList)); }, [usersList]);
   useEffect(() => { localStorage.setItem('radix_favorites_by_user_v2', JSON.stringify(favoritesByUser)); }, [favoritesByUser]);
+  useEffect(() => { localStorage.setItem('radix_chat_read_v1', JSON.stringify(chatReadByUser)); }, [chatReadByUser]);
 
   // Hàm đồng bộ toàn diện với Backend theo đúng phân quyền hiện tại (Public / Worker / Admin)
   const refreshBackendData = async () => {
@@ -163,6 +193,7 @@ export const AppProvider = ({ children }) => {
                 email: u.email,
                 phone: u.phone || '0905 000 000',
                 role: u.role,
+                avatar: resolveAvatarSrc(u.avatar_url),
                 status: u.is_active ? 'active' : 'locked',
                 createdAt: u.date_joined?.slice(0, 10) || '2026-03-30',
               }))
@@ -223,11 +254,51 @@ export const AppProvider = ({ children }) => {
         }
       }
 
-      // 5. Đồng bộ danh sách đơn hàng nếu đã đăng nhập
+      // 5. Đồng bộ danh sách đơn hàng, tranh chấp, đánh giá & trọng số thật từ PostgreSQL
       if (token) {
         const apiOrders = await backendApi.getOrders();
-        if (Array.isArray(apiOrders) && apiOrders.length > 0) {
+        if (Array.isArray(apiOrders)) {
           setOrders(apiOrders.map(mapOrderFromApi));
+        }
+
+        try {
+          const apiDisputes = await backendApi.getDisputes();
+          if (Array.isArray(apiDisputes)) {
+            setDisputes(apiDisputes.map(mapDisputeFromApi));
+          }
+        } catch {
+          /* ignore */
+        }
+
+        if (activeRole === 'admin') {
+          try {
+            const [apiReviews, apiWeights] = await Promise.all([
+              backendApi.getAdminReviews(),
+              backendApi.getWeights(),
+            ]);
+            if (Array.isArray(apiReviews)) {
+              setReviews(apiReviews.map(mapReviewFromApi));
+            }
+            if (Array.isArray(apiWeights) && apiWeights.length > 0) {
+              const weightMap = {};
+              apiWeights.forEach((w) => {
+                const code = w.category_code || w.category;
+                if (code) {
+                  weightMap[code] = {
+                    w1: Number(w.w1),
+                    w2: Number(w.w2),
+                    w3: Number(w.w3),
+                    w4: Number(w.w4),
+                  };
+                }
+              });
+              if (Object.keys(weightMap).length > 0) {
+                setAlgorithmWeights((prev) => ({ ...prev, ...weightMap }));
+              }
+            }
+          } catch {
+            /* ignore */
+          }
         }
       }
     } catch {
@@ -271,6 +342,12 @@ export const AppProvider = ({ children }) => {
       scheduledTime: orderData.scheduledTime || 'Cấp tốc 15-30 phút',
       estimatedPrice: orderData.estimatedPrice || '200.000 đ - 400.000 đ',
       finalPrice: null,
+      paymentMethod: orderData.paymentMethod || 'cash',
+      paymentStatus: 'unpaid',
+      paymentReference: '',
+      paidAt: null,
+      latitude: orderData.latitude || null,
+      longitude: orderData.longitude || null,
       technicianId: orderData.selectedTechnicianId || null,
       technicianName: orderData.selectedTechnicianName || null,
       technicianPhone: orderData.selectedTechnicianPhone || null,
@@ -321,6 +398,7 @@ export const AppProvider = ({ children }) => {
           longitude: coords.lng,
           urgency: newOrder.urgency,
           scheduled_time: newOrder.scheduledTime,
+          payment_method: newOrder.paymentMethod,
         })
         .then((createdApi) => {
           if (createdApi?.id) {
@@ -343,6 +421,21 @@ export const AppProvider = ({ children }) => {
     }
 
     return newOrder;
+  };
+
+  // --- Kiểm tra khách hàng đã có đơn Cấp tốc đang chạy cùng hạng mục chưa (chuẩn Grab / Xanh SM) ---
+  const findActiveImmediateOrder = (customerId, customerName, categoryCode) => {
+    if (!categoryCode) return null;
+    return (
+      orders.find(
+        (ord) =>
+          ['pending', 'accepted', 'in_progress', 'completed'].includes(ord.status) &&
+          ord.urgency !== 'scheduled' &&
+          ord.categoryCode === categoryCode &&
+          (String(ord.customerId) === String(customerId) ||
+            (customerName && ord.customerName === customerName))
+      ) || null
+    );
   };
 
   // --- Gọi thợ tự động kiểu Grab (1 chạm: Quét Radar -> Ghép thợ #1 -> Tạo đơn nhận ngay) ---
@@ -371,6 +464,7 @@ export const AppProvider = ({ children }) => {
           description,
           urgency: orderData.urgency || 'immediate',
           scheduled_time: scheduledTime,
+          payment_method: orderData.paymentMethod || 'cash',
         });
 
         if (res?.order) {
@@ -457,6 +551,12 @@ export const AppProvider = ({ children }) => {
       scheduledTime,
       estimatedPrice: orderData.estimatedPrice || '150.000 đ - 450.000 đ',
       finalPrice: null,
+      paymentMethod: orderData.paymentMethod || 'cash',
+      paymentStatus: 'unpaid',
+      paymentReference: '',
+      paidAt: null,
+      latitude: coords.lat,
+      longitude: coords.lng,
       technicianId: chosen?.id || null,
       technicianName: chosen?.fullName || null,
       technicianPhone: chosen?.phone || null,
@@ -501,8 +601,22 @@ export const AppProvider = ({ children }) => {
     }
   };
 
-  // --- Thợ chấp nhận đơn ---
+  // --- Thợ chấp nhận đơn (Chống trùng khung giờ < 2 tiếng; Cấp tốc tối đa 1 ca; Hẹn giờ khác giờ vẫn nhận được) ---
   const acceptOrder = (orderId, technician) => {
+    const targetOrder = orders.find((o) => o.id === orderId);
+    const myActiveOrders = orders.filter(
+      (ord) =>
+        ord.id !== orderId &&
+        ['accepted', 'in_progress'].includes(ord.status) &&
+        (ord.technicianId === technician.id ||
+          (technician.userId && ord.technicianId === technician.userId))
+    );
+
+    const check = evaluateOrderAcceptConflict(targetOrder, myActiveOrders);
+    if (!check.allowed) {
+      return { success: false, error: check.reason };
+    }
+
     setOrders(prev => prev.map(ord => {
       if (ord.id === orderId) {
         return {
@@ -518,6 +632,17 @@ export const AppProvider = ({ children }) => {
       return ord;
     }));
 
+    // Tự động khóa trạng thái rảnh tức thì khi nhận đơn Cấp tốc (đơn Hẹn giờ tương lai vẫn giữ trạng thái hiện tại)
+    if (technician?.id && targetOrder?.urgency !== 'scheduled') {
+      setTechnicians((prev) =>
+        prev.map((t) =>
+          t.id === technician.id || (technician.userId && t.userId === technician.userId)
+            ? { ...t, isAvailable: false }
+            : t
+        )
+      );
+    }
+
     setChats(prev => ({
       ...prev,
       [orderId]: prev[orderId] || [
@@ -532,6 +657,7 @@ export const AppProvider = ({ children }) => {
     }));
 
     callBackend(() => backendApi.acceptOrder(orderId));
+    return { success: true };
   };
 
   // --- Thợ từ chối / bỏ qua đơn đề xuất (tác động trực tiếp Tỷ lệ nhận việc w3) ---
@@ -577,8 +703,25 @@ export const AppProvider = ({ children }) => {
     callBackend(() => backendApi.declineOrder(orderId));
   };
 
-  // --- Thợ bắt đầu thực hiện đơn (Tự động chuyển trạng thái thợ sang Đang bận) ---
+  // --- Thợ bắt đầu thực hiện đơn (Chỉ 1 ca in_progress tại một thời điểm & tự chuyển sang Đang bận) ---
   const startOrder = (orderId) => {
+    const target = orders.find((o) => o.id === orderId);
+    const techId = target?.technicianId;
+    if (techId) {
+      const otherRunning = orders.find(
+        (o) =>
+          o.id !== orderId &&
+          o.status === 'in_progress' &&
+          o.technicianId === techId
+      );
+      if (otherRunning) {
+        return {
+          success: false,
+          error: `Bạn đang thi công đơn #${otherRunning.orderNumber}. Vui lòng báo hoàn thành đơn hiện tại trước khi bắt đầu ca khác.`,
+        };
+      }
+    }
+
     let targetTechId = null;
     setOrders((prev) =>
       prev.map((ord) => {
@@ -601,6 +744,7 @@ export const AppProvider = ({ children }) => {
       );
     }
     callBackend(() => backendApi.startOrder(orderId));
+    return { success: true };
   };
 
   // --- Thợ hoàn thành công việc (kèm giải trình nếu vượt giá & tự mở lại trạng thái Rảnh) ---
@@ -677,34 +821,63 @@ export const AppProvider = ({ children }) => {
     return { success: true };
   };
 
-  // --- Khách hàng xác nhận hoàn tất (Kích hoạt BH 30 ngày) & Tùy chọn chấm điểm đánh giá ---
-  const confirmAndReviewOrder = (orderId, rating, comment, skipReview = false) => {
-    let techIdToUpdate = null;
-    let custName = 'Khách hàng';
-    let techName = 'Kỹ thuật viên';
+  // --- Đổi nhanh phương thức thanh toán trước hoặc trong lúc nghiệm thu ---
+  const updateOrderPaymentMethod = (orderId, paymentMethod) => {
+    setOrders((prev) =>
+      prev.map((ord) =>
+        ord.id === orderId ? { ...ord, paymentMethod } : ord
+      )
+    );
+  };
+
+  // --- Khách hàng thanh toán (Tiền mặt / VietQR), xác nhận hoàn tất (BH 30 ngày) & Tùy chọn đánh giá ---
+  const confirmAndReviewOrder = (
+    orderId,
+    rating,
+    comment,
+    skipReview = false,
+    paymentOptions = {}
+  ) => {
+    // Tính toán đầy đủ dữ liệu TRƯỚC khi gọi setOrders để tránh lỗi React 18 batching
+    const targetOrder = orders.find((o) => o.id === orderId);
+    const techIdToUpdate = targetOrder?.technicianId || null;
+    const custName = targetOrder?.customerName || 'Khách hàng';
+    const techName = targetOrder?.technicianName || 'Kỹ thuật viên';
+    const resolvedMethod =
+      paymentOptions.paymentMethod || targetOrder?.paymentMethod || 'cash';
+    const prefix = resolvedMethod === 'bank_transfer' ? 'VQR' : 'TM';
+    const resolvedRef =
+      (paymentOptions.paymentReference || '').trim() ||
+      targetOrder?.paymentReference ||
+      `${prefix}-${targetOrder?.orderNumber || 'ORDER'}`;
+
+    const nowIso = new Date().toISOString();
+    const expDate = new Date();
+    expDate.setDate(expDate.getDate() + 30);
 
     setOrders((prev) =>
       prev.map((ord) => {
-        if (ord.id === orderId) {
-          techIdToUpdate = ord.technicianId;
-          custName = ord.customerName || custName;
-          techName = ord.technicianName || techName;
-          return {
-            ...ord,
-            status: 'finished',
-            warrantyCode: ord.warrantyCode || `RD-BH-${ord.orderNumber}`,
-            rating: skipReview ? ord.rating : rating,
-            reviewComment: skipReview ? ord.reviewComment : comment,
-          };
-        }
-        return ord;
+        if (ord.id !== orderId) return ord;
+        return {
+          ...ord,
+          status: 'finished',
+          paymentMethod: resolvedMethod,
+          paymentStatus: 'paid',
+          paymentReference: resolvedRef,
+          paidAt: ord.paidAt || nowIso,
+          warrantyCode: ord.warrantyCode || `RD-BH-${ord.orderNumber}`,
+          warrantyExpiresAt: ord.warrantyExpiresAt || expDate.toISOString(),
+          rating: skipReview ? ord.rating : rating ?? ord.rating,
+          reviewComment: skipReview ? ord.reviewComment : comment || ord.reviewComment,
+        };
       })
     );
 
+    const tempRevId = 'rev-' + Date.now();
     if (!skipReview && rating) {
       const newRev = {
-        id: 'rev-' + Date.now(),
-        orderId,
+        id: tempRevId,
+        orderId: targetOrder?.orderNumber || orderId,
         customerName: custName,
         technicianId: techIdToUpdate,
         technicianName: techName,
@@ -712,7 +885,7 @@ export const AppProvider = ({ children }) => {
         comment:
           comment ||
           'Kỹ thuật viên xử lý đúng kỹ thuật, đúng hẹn và dọn dẹp gọn gàng.',
-        createdAt: new Date().toISOString(),
+        createdAt: nowIso,
         status: 'visible',
       };
       setReviews((prev) => [newRev, ...prev]);
@@ -743,18 +916,26 @@ export const AppProvider = ({ children }) => {
 
     callBackend(async () => {
       try {
-        await backendApi.confirmOrder(orderId);
+        await backendApi.confirmOrder(orderId, {
+          payment_method: resolvedMethod,
+          payment_reference: resolvedRef,
+        });
       } catch {
         /* nếu đơn đã confirm trước đó (khách vào đánh giá bổ sung sau) */
       }
       if (!skipReview && rating) {
-        await backendApi.createReview({
+        const createdRev = await backendApi.createReview({
           order: orderId,
           rating,
           comment:
             comment ||
             'Kỹ thuật viên xử lý đúng kỹ thuật, đúng hẹn và dọn dẹp gọn gàng.',
         });
+        if (createdRev?.id) {
+          setReviews((prev) =>
+            prev.map((r) => (r.id === tempRevId ? { ...r, id: createdRev.id } : r))
+          );
+        }
       }
     });
   };
@@ -804,21 +985,24 @@ export const AppProvider = ({ children }) => {
     callBackend(() => backendApi.toggleAvailability());
   };
 
-  // --- Gửi tin nhắn chat ---
-  const sendMessage = (orderId, text, senderId, senderName) => {
-    if (!text || !text.trim()) return;
+  // --- Gửi tin nhắn chat (hỗ trợ cả văn bản và ảnh hiện trường thật) ---
+  const sendMessage = (orderId, text, senderId, senderName, imageUrl = '') => {
+    const cleanText = (text || '').trim();
+    const cleanImage = (imageUrl || '').trim();
+    if (!cleanText && !cleanImage) return;
     const newMsg = {
       id: 'msg-' + Date.now(),
       senderId,
       senderName,
-      text: text.trim(),
+      text: cleanText,
+      imageUrl: cleanImage,
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
     };
     setChats(prev => ({
       ...prev,
       [orderId]: [...(prev[orderId] || []), newMsg]
     }));
-    callBackend(() => backendApi.sendMessage(orderId, text.trim()));
+    callBackend(() => backendApi.sendMessage(orderId, cleanText, cleanImage));
   };
 
   // --- Tải lịch sử tin nhắn từ Backend cho đơn hàng ---
@@ -831,7 +1015,8 @@ export const AppProvider = ({ children }) => {
           id: m.id,
           senderId: m.is_system ? 'system' : m.sender_id,
           senderName: m.sender_name,
-          text: m.text,
+          text: m.text || '',
+          imageUrl: m.image_url || '',
           timestamp: new Date(m.created_at).toLocaleTimeString([], {
             hour: '2-digit',
             minute: '2-digit',
@@ -846,28 +1031,29 @@ export const AppProvider = ({ children }) => {
 
   // --- Quản trị viên duyệt hồ sơ thợ (hỗ trợ cấp xác nhận đối chiếu tại trạm nếu thợ mới đăng ký) ---
   const approveTechnician = (techId, customCertificates = null) => {
-    let certsToPersist = null;
+    const targetTech = technicians.find((t) => t.id === techId);
+    const baseList =
+      Array.isArray(customCertificates) && customCertificates.length > 0
+        ? customCertificates
+        : targetTech?.certificates || [];
+    const verifiedCerts = normalizeCertificatesList(baseList).map((c) => ({
+      ...c,
+      verified: true,
+    }));
+
     setTechnicians((prev) =>
-      prev.map((t) => {
-        if (t.id !== techId) return t;
-        const baseList =
-          Array.isArray(customCertificates) && customCertificates.length > 0
-            ? customCertificates
-            : t.certificates;
-        const verifiedCerts = normalizeCertificatesList(baseList).map((c) => ({
-          ...c,
-          verified: true,
-        }));
-        certsToPersist = verifiedCerts;
-        return {
-          ...t,
-          approvalStatus: 'approved',
-          rejectionReason: '',
-          certificates: verifiedCerts,
-        };
-      })
+      prev.map((t) =>
+        t.id === techId
+          ? {
+              ...t,
+              approvalStatus: 'approved',
+              rejectionReason: '',
+              certificates: verifiedCerts,
+            }
+          : t
+      )
     );
-    callBackend(() => backendApi.approveTechnician(techId, certsToPersist));
+    callBackend(() => backendApi.approveTechnician(techId, verifiedCerts));
   };
 
   // --- Quản trị viên tích xác minh từng giấy tờ / chứng chỉ lẻ ---
@@ -982,13 +1168,18 @@ export const AppProvider = ({ children }) => {
     };
     setDisputes((prev) => [newDispute, ...prev]);
 
-    callBackend(() =>
-      backendApi.createDispute({
+    callBackend(async () => {
+      const created = await backendApi.createDispute({
         order: orderId,
         issue_type: issueType,
         description,
-      })
-    );
+      });
+      if (created?.id) {
+        setDisputes((prev) =>
+          prev.map((d) => (d.id === newCode ? mapDisputeFromApi(created) : d))
+        );
+      }
+    });
     return newDispute;
   };
 
@@ -1044,9 +1235,7 @@ export const AppProvider = ({ children }) => {
         rejectionReason: '',
         completedJobs: 0,
         estimatedEarnings: 0,
-        avatar:
-          profileData.avatar ||
-          'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=300&q=80',
+        avatar: resolveAvatarSrc(profileData.avatar),
         certificates: profileData.certificates || [],
         operatingAreas: profileData.operatingAreas || ['Hải Châu'],
       };
@@ -1104,6 +1293,224 @@ export const AppProvider = ({ children }) => {
 
   const isFavoriteTech = (techId) => favoriteTechIds.includes(techId);
 
+  // --- Hệ thống thông báo tin nhắn chưa đọc (Thợ <-> Khách) ---
+  const getCurrentAuthInfo = useCallback(() => {
+    try {
+      const u = JSON.parse(localStorage.getItem('radix_auth_user') || 'null');
+      const r = localStorage.getItem('radix_auth_role') || u?.role || 'guest';
+      return { user: u, role: r, uid: u?.id ? String(u.id) : activeFavUserId || 'guest' };
+    } catch {
+      return { user: null, role: 'guest', uid: 'guest' };
+    }
+  }, [activeFavUserId]);
+
+  const getPeerMessagesForOrder = useCallback(
+    (orderId) => {
+      const { user, role, uid } = getCurrentAuthInfo();
+      if (!user || role === 'guest') return [];
+      const msgs = chats[orderId] || [];
+      const myTech =
+        role === 'technician'
+          ? technicians.find(
+              (t) => String(t.id) === uid || (t.userId && String(t.userId) === uid)
+            )
+          : null;
+      const myIds = new Set(
+        [
+          uid,
+          role === 'technician' ? 'usr-tech-1' : 'usr-client-1',
+          myTech?.id ? String(myTech.id) : null,
+          myTech?.userId ? String(myTech.userId) : null,
+        ].filter(Boolean)
+      );
+      return msgs.filter(
+        (m) => m.senderId !== 'system' && !myIds.has(String(m.senderId))
+      );
+    },
+    [chats, technicians, getCurrentAuthInfo]
+  );
+
+  const markChatAsRead = useCallback(
+    (orderId) => {
+      if (!orderId) return;
+      const { uid } = getCurrentAuthInfo();
+      if (!uid || uid === 'guest') return;
+      const peerCount = getPeerMessagesForOrder(orderId).length;
+      setChatReadByUser((prev) => {
+        const userMap = prev[uid] || {};
+        if ((userMap[orderId] || 0) >= peerCount) return prev;
+        return {
+          ...prev,
+          [uid]: {
+            ...userMap,
+            [orderId]: peerCount,
+          },
+        };
+      });
+      setLatestIncomingChatToast((prev) =>
+        prev && String(prev.orderId) === String(orderId) ? null : prev
+      );
+    },
+    [getCurrentAuthInfo, getPeerMessagesForOrder]
+  );
+
+  const dismissIncomingChatToast = useCallback(() => {
+    setLatestIncomingChatToast(null);
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = null;
+    }
+  }, []);
+
+  const unreadChatItems = useMemo(() => {
+    const { user, role, uid } = getCurrentAuthInfo();
+    if (!user || role === 'guest' || role === 'admin') return [];
+    const userReadMap = chatReadByUser[uid] || {};
+
+    const myTech =
+      role === 'technician'
+        ? technicians.find(
+            (t) => String(t.id) === uid || (t.userId && String(t.userId) === uid)
+          ) ||
+          (user?.username === 'vantuan_tech'
+            ? technicians.find((t) => t.id === 'tech-1')
+            : null)
+        : null;
+
+    const relevantOrders = orders.filter((ord) => {
+      if (role === 'customer') {
+        return (
+          String(ord.customerId) === uid ||
+          (user.fullName && ord.customerName === user.fullName)
+        );
+      }
+      if (role === 'technician') {
+        return (
+          String(ord.technicianId) === uid ||
+          (myTech &&
+            (String(ord.technicianId) === String(myTech.id) ||
+              (myTech.userId && String(ord.technicianId) === String(myTech.userId))))
+        );
+      }
+      return false;
+    });
+
+    const items = [];
+    relevantOrders.forEach((ord) => {
+      const peerMsgs = getPeerMessagesForOrder(ord.id);
+      const seenCount = userReadMap[ord.id] || 0;
+      const unreadCount = Math.max(0, peerMsgs.length - seenCount);
+      if (unreadCount > 0) {
+        const lastMsg = peerMsgs[peerMsgs.length - 1];
+        items.push({
+          orderId: ord.id,
+          orderNumber: ord.orderNumber,
+          serviceTitle: ord.serviceTitle,
+          senderName: lastMsg.senderName || (role === 'customer' ? ord.technicianName : ord.customerName) || 'Đối tác',
+          text: lastMsg.text || '',
+          imageUrl: lastMsg.imageUrl || '',
+          timestamp: lastMsg.timestamp || '',
+          unreadCount,
+        });
+      }
+    });
+    return items;
+  }, [orders, chats, chatReadByUser, technicians, getCurrentAuthInfo, getPeerMessagesForOrder]);
+
+  const getUnreadChatCount = useCallback(
+    (orderId) => {
+      const found = unreadChatItems.find((i) => String(i.orderId) === String(orderId));
+      return found ? found.unreadCount : 0;
+    },
+    [unreadChatItems]
+  );
+
+  const totalUnreadChatCount = useMemo(
+    () => unreadChatItems.reduce((sum, item) => sum + item.unreadCount, 0),
+    [unreadChatItems]
+  );
+
+  // Tự động bật Toast nổi góc màn hình khi có tin nhắn MỚI từ đối phương lúc khung chat đang đóng
+  const seededToastUserRef = useRef('');
+  useEffect(() => {
+    const { user, role, uid } = getCurrentAuthInfo();
+    if (!user || role === 'guest' || role === 'admin') {
+      prevPeerMsgCountRef.current = {};
+      seededToastUserRef.current = '';
+      return;
+    }
+
+    const isFirstSeedForUser = seededToastUserRef.current !== uid;
+    const nextCounts = { ...prevPeerMsgCountRef.current };
+
+    unreadChatItems.forEach((item) => {
+      const key = `${uid}:${item.orderId}`;
+      const peerTotal = getPeerMessagesForOrder(item.orderId).length;
+      const prevTotal = prevPeerMsgCountRef.current[key] ?? 0;
+
+      if (
+        !isFirstSeedForUser &&
+        peerTotal > prevTotal &&
+        String(activeChatOrderIdRef.current) !== String(item.orderId)
+      ) {
+        setLatestIncomingChatToast({
+          ...item,
+          role,
+          receivedAt: Date.now(),
+        });
+        if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+        toastTimerRef.current = setTimeout(() => {
+          setLatestIncomingChatToast(null);
+        }, 8500);
+      }
+      nextCounts[key] = peerTotal;
+    });
+
+    prevPeerMsgCountRef.current = nextCounts;
+    seededToastUserRef.current = uid;
+  }, [unreadChatItems, getCurrentAuthInfo, getPeerMessagesForOrder]);
+
+  // Đồng bộ tin nhắn ngầm mỗi 4 giây cho các đơn đang hoạt động (nhận thông báo ngay cả khi đóng modal Chat)
+  useEffect(() => {
+    if (!isBackendOnline || !localStorage.getItem('radix_access_token')) return;
+    const { user, role, uid } = getCurrentAuthInfo();
+    if (!user || role === 'guest' || role === 'admin') return;
+
+    const myTech =
+      role === 'technician'
+        ? technicians.find(
+            (t) => String(t.id) === uid || (t.userId && String(t.userId) === uid)
+          )
+        : null;
+
+    const activeRelevantIds = orders
+      .filter((ord) => {
+        if (!['accepted', 'in_progress', 'completed'].includes(ord.status)) return false;
+        if (role === 'customer') {
+          return String(ord.customerId) === uid || ord.customerName === user.fullName;
+        }
+        return (
+          String(ord.technicianId) === uid ||
+          (myTech &&
+            (String(ord.technicianId) === String(myTech.id) ||
+              (myTech.userId && String(ord.technicianId) === String(myTech.userId))))
+        );
+      })
+      .slice(0, 5)
+      .map((o) => o.id);
+
+    if (activeRelevantIds.length === 0) return;
+
+    const pollAll = () => {
+      activeRelevantIds.forEach((id) => {
+        loadOrderMessages(id);
+      });
+    };
+    pollAll();
+    const timer = setInterval(pollAll, 4000);
+    return () => clearInterval(timer);
+  }, [isBackendOnline, orders.length, activeFavUserId]);
+
   return (
     <AppContext.Provider value={{
       isBackendOnline,
@@ -1119,15 +1526,25 @@ export const AppProvider = ({ children }) => {
       favoriteTechIds,
       createOrder,
       autoDispatchOrder,
+      findActiveImmediateOrder,
       acceptOrder,
       declineOrder,
       startOrder,
       completeOrder,
+      updateOrderPaymentMethod,
       confirmAndReviewOrder,
       cancelOrder,
       toggleTechnicianAvailability,
       sendMessage,
       loadOrderMessages,
+      activeChatOrderId,
+      setActiveChatOrderId,
+      markChatAsRead,
+      getUnreadChatCount,
+      unreadChatItems,
+      totalUnreadChatCount,
+      latestIncomingChatToast,
+      dismissIncomingChatToast,
       approveTechnician,
       toggleVerifyTechnicianCert,
       rejectTechnician,

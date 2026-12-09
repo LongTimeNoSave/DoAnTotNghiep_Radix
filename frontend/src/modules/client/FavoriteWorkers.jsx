@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useApp } from '../../context/AppContext';
 import { DirectBookingModal } from '../../components/common/DirectBookingModal';
 import { TechnicianProfileModal } from '../../components/common/TechnicianProfileModal';
+import { resolveAvatarSrc } from '../../utils/avatarUtils';
 import {
   Heart,
   Star,
@@ -116,9 +117,9 @@ export const FavoriteWorkers = () => {
                   <div className="flex items-center gap-3.5">
                     <div className="relative">
                       <img
-                        src={tech.avatar}
+                        src={resolveAvatarSrc(tech.avatar)}
                         alt={tech.fullName}
-                        className="w-14 h-14 rounded-2xl object-cover border border-slate-200"
+                        className="w-14 h-14 rounded-2xl object-cover border border-slate-200 bg-slate-50"
                       />
                       <span
                         className={`absolute -bottom-1 -right-1 w-4 h-4 rounded-full border-2 border-white ${

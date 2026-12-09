@@ -17,6 +17,7 @@ import {
   normalizeCertificatesList,
   evaluateWorkerCompliance
 } from '../../utils/credentialUtils';
+import { resolveAvatarSrc } from '../../utils/avatarUtils';
 import {
   Sparkles,
   Radar,
@@ -38,7 +39,9 @@ import {
   ChevronRight,
   Search,
   X,
-  Heart
+  Heart,
+  Banknote,
+  QrCode
 } from 'lucide-react';
 
 export const RequestMatching = () => {
@@ -50,6 +53,7 @@ export const RequestMatching = () => {
     algorithmWeights,
     createOrder,
     autoDispatchOrder,
+    findActiveImmediateOrder,
     isFavoriteTech,
     toggleFavoriteTech,
     isBackendOnline
@@ -73,6 +77,7 @@ export const RequestMatching = () => {
   );
   const [urgency, setUrgency] = useState(initialUrgency);
   const [scheduledDateTime, setScheduledDateTime] = useState('2026-11-20T19:30');
+  const [paymentMethod, setPaymentMethod] = useState('cash');
   const [techSearchQuery, setTechSearchQuery] = useState('');
 
   // Trạng thái tìm kiếm & quét thuật toán
@@ -149,11 +154,24 @@ export const RequestMatching = () => {
     }
   }, [searchParams, setSearchParams, isAuthenticated, role, navigate]);
 
+  const activeImmediateConflict =
+    isAuthenticated && role === 'customer' && urgency === 'immediate'
+      ? findActiveImmediateOrder(
+          currentUser?.id,
+          currentUser?.fullName,
+          categoryCode
+        )
+      : null;
+
   const handleGrabAutoDispatch = (e) => {
     e.preventDefault();
     if (!isAuthenticated || role === 'guest') {
       const target = `/matching?cat=${categoryCode}&addr=${encodeURIComponent(customerAddress)}&urgency=${urgency}&auto=1`;
       navigate(`/login?redirect=${encodeURIComponent(target)}`);
+      return;
+    }
+    if (activeImmediateConflict) {
+      navigate(`/my-orders?order=${activeImmediateConflict.id}`);
       return;
     }
     setIsAutoDispatchOpen(true);
@@ -195,6 +213,11 @@ export const RequestMatching = () => {
 
     await runMatchingEngine(categoryCode, customerAddress, customerCoords);
 
+    const shortAddr = (customerAddress || '').split(',')[0].trim();
+    const defaultAutoTitle = shortAddr
+      ? `${currentCategory?.name || 'Sửa chữa'} — ${shortAddr}`
+      : `Gọi thợ nhanh: ${currentCategory?.name || 'Sửa chữa'}`;
+
     return autoDispatchOrder({
       customerId: currentUser?.id || 'usr-client-1',
       customerName: currentUser?.fullName || 'Khách hàng',
@@ -204,8 +227,7 @@ export const RequestMatching = () => {
       longitude: customerCoords?.lng,
       categoryCode,
       categoryName: currentCategory?.name || 'Sửa chữa tại nhà',
-      serviceTitle:
-        serviceTitle || `Gọi thợ nhanh: ${currentCategory?.name || 'Sửa chữa'}`,
+      serviceTitle: serviceTitle.trim() || defaultAutoTitle,
       description:
         description ||
         'Khách hàng bấm gọi thợ tự động — yêu cầu kiểm tra và xử lý theo bảng giá niêm yết.',
@@ -213,6 +235,7 @@ export const RequestMatching = () => {
       scheduledTime:
         urgency === 'immediate' ? 'Cấp tốc 15-30 phút' : scheduledDateTime,
       estimatedPrice: estimatedPriceText,
+      paymentMethod,
     });
   };
 
@@ -220,6 +243,10 @@ export const RequestMatching = () => {
     if (!isAuthenticated || role === 'guest') {
       const target = `/matching?cat=${categoryCode}&addr=${encodeURIComponent(customerAddress)}&urgency=${urgency}`;
       navigate(`/login?redirect=${encodeURIComponent(target)}`);
+      return;
+    }
+    if (activeImmediateConflict) {
+      navigate(`/my-orders?order=${activeImmediateConflict.id}`);
       return;
     }
     setSelectedTech(tech);
@@ -238,6 +265,10 @@ export const RequestMatching = () => {
     if (!selectedTech) return;
 
     const estimatedPriceText = `${currentCategory.minPrice.toLocaleString('vi-VN')} đ - ${currentCategory.maxPrice.toLocaleString('vi-VN')} đ`;
+    const shortAddr = (customerAddress || '').split(',')[0].trim();
+    const defaultManualTitle = shortAddr
+      ? `${currentCategory.name} — ${shortAddr}`
+      : `Sửa chữa ${currentCategory.name}`;
 
     createOrder({
       customerId: currentUser?.id || 'usr-client-1',
@@ -248,11 +279,12 @@ export const RequestMatching = () => {
       longitude: customerCoords?.lng,
       categoryCode: categoryCode,
       categoryName: currentCategory.name,
-      serviceTitle: serviceTitle || `Sửa chữa ${currentCategory.name}`,
+      serviceTitle: serviceTitle.trim() || defaultManualTitle,
       description: description || 'Khách hàng yêu cầu kiểm tra và khắc phục sự cố tại nhà theo bảng giá niêm yết.',
       urgency: urgency,
       scheduledTime: urgency === 'immediate' ? 'Cấp tốc 15-30 phút' : scheduledDateTime,
       estimatedPrice: estimatedPriceText,
+      paymentMethod,
       selectedTechnicianId: selectedTech.id,
       selectedTechnicianName: selectedTech.fullName,
       selectedTechnicianPhone: selectedTech.phone,
@@ -314,6 +346,35 @@ export const RequestMatching = () => {
           </h2>
 
           <form onSubmit={handleGrabAutoDispatch} className="space-y-4">
+            {activeImmediateConflict && (
+              <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-300 space-y-2.5 text-xs text-amber-950">
+                <p className="font-bold leading-snug">
+                  Bạn đang có đơn cấp tốc{' '}
+                  <span className="font-mono">#{activeImmediateConflict.orderNumber}</span>{' '}
+                  cho hạng mục {activeImmediateConflict.categoryName} chưa hoàn tất.
+                </p>
+                <p className="text-[11px] text-amber-800 leading-relaxed">
+                  Mỗi hạng mục chỉ nhận tối đa 1 đơn cấp tốc đang chạy cùng lúc để tránh đặt trùng. Bạn có thể theo dõi đơn hiện tại, chọn hạng mục khác hoặc chuyển sang <strong>Hẹn giờ trước</strong>.
+                </p>
+                <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                  <button
+                    type="button"
+                    onClick={() => navigate(`/my-orders?order=${activeImmediateConflict.id}`)}
+                    className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11px] transition-colors"
+                  >
+                    Xem đơn #{activeImmediateConflict.orderNumber}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setUrgency('scheduled')}
+                    className="px-3 py-1.5 rounded-lg bg-white hover:bg-amber-100 text-amber-900 border border-amber-300 font-semibold text-[11px] transition-colors"
+                  >
+                    Chuyển sang Hẹn giờ
+                  </button>
+                </div>
+              </div>
+            )}
+
             {/* Chọn danh mục */}
             <div>
               <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wide mb-1.5">
@@ -443,6 +504,40 @@ export const RequestMatching = () => {
               )}
             </div>
 
+            {/* Phương thức thanh toán */}
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wide mb-1.5">
+                Phương thức thanh toán (Sau nghiệm thu)
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPaymentMethod('cash')}
+                  className={`py-2 px-3 rounded-lg text-xs font-semibold border flex items-center justify-center gap-1.5 transition-colors ${
+                    paymentMethod === 'cash'
+                      ? 'bg-emerald-600 border-emerald-600 text-white'
+                      : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                  }`}
+                >
+                  <Banknote className="w-3.5 h-3.5" />
+                  <span>Tiền mặt tại nhà</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setPaymentMethod('bank_transfer')}
+                  className={`py-2 px-3 rounded-lg text-xs font-semibold border flex items-center justify-center gap-1.5 transition-colors ${
+                    paymentMethod === 'bank_transfer'
+                      ? 'bg-blue-600 border-blue-600 text-white'
+                      : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                  }`}
+                >
+                  <QrCode className="w-3.5 h-3.5" />
+                  <span>VietQR 24/7</span>
+                </button>
+              </div>
+            </div>
+
             <div className="space-y-2.5 pt-2">
               <button
                 type="submit"
@@ -561,9 +656,9 @@ export const RequestMatching = () => {
                     <div className="flex items-center gap-3.5">
                       <div className="relative">
                         <img
-                          src={tech.avatar}
+                          src={resolveAvatarSrc(tech.avatar)}
                           alt={tech.fullName}
-                          className="w-14 h-14 rounded-xl object-cover border border-slate-200"
+                          className="w-14 h-14 rounded-xl object-cover border border-slate-200 bg-slate-50"
                         />
                         {tech.isAvailable && (
                           <span className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-emerald-500 border-2 border-white" title="Đang rảnh"></span>
@@ -747,9 +842,9 @@ export const RequestMatching = () => {
           <div className="space-y-4">
             <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200 flex items-center gap-3">
               <img
-                src={selectedTech.avatar}
+                src={resolveAvatarSrc(selectedTech.avatar)}
                 alt={selectedTech.fullName}
-                className="w-12 h-12 rounded-xl object-cover border border-slate-200"
+                className="w-12 h-12 rounded-xl object-cover border border-slate-200 bg-slate-50"
               />
               <div>
                 <h4 className="text-sm font-bold text-slate-900">{selectedTech.fullName}</h4>
@@ -775,6 +870,14 @@ export const RequestMatching = () => {
                 <span>Thời gian có mặt:</span>
                 <strong className="text-blue-700">
                   {urgency === 'immediate' ? 'Cấp tốc 15-30 phút' : scheduledDateTime}
+                </strong>
+              </div>
+              <div className="flex justify-between">
+                <span>Hình thức thanh toán:</span>
+                <strong className="text-slate-900">
+                  {paymentMethod === 'bank_transfer'
+                    ? 'Chuyển khoản VietQR 24/7 (Sau nghiệm thu)'
+                    : 'Tiền mặt tại nhà (Sau nghiệm thu)'}
                 </strong>
               </div>
               <div className="flex justify-between pt-2 border-t border-slate-200 text-sm">

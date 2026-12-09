@@ -7,6 +7,7 @@ import {
   reverseGeocodeCoords,
   fetchDrivingRoute
 } from '../../utils/daNangGeo';
+import { resolveAvatarSrc } from '../../utils/avatarUtils';
 import {
   MapPin,
   Navigation,
@@ -343,9 +344,9 @@ export const DaNangDispatchMap = ({
           <div className="absolute bottom-3 left-3 right-3 bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-xl p-3 shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 z-[400]">
             <div className="flex items-center gap-2.5 min-w-0">
               <img
-                src={activeTech.avatar}
+                src={resolveAvatarSrc(activeTech.avatar)}
                 alt={activeTech.fullName}
-                className="w-10 h-10 rounded-xl object-cover border border-slate-200 flex-shrink-0"
+                className="w-10 h-10 rounded-xl object-cover border border-slate-200 bg-slate-50 flex-shrink-0"
               />
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5 flex-wrap">

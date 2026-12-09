@@ -4,8 +4,6 @@ import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
 import { ApprovalStatusBadge } from '../../components/common/StatusBadge';
 import { AddressAutocompleteInput } from '../../components/common/AddressAutocompleteInput';
-import { CompactMapPicker } from '../../components/common/CompactMapPicker';
-import { resolveDaNangCoords } from '../../services/mockApi';
 import {
   CREDENTIAL_TYPES,
   normalizeCertificatesList,
@@ -508,9 +506,9 @@ export const WorkerProfileReg = () => {
               />
             </div>
 
-            <div className="md:col-span-2 space-y-2.5">
+            <div className="md:col-span-2 space-y-2">
               <label className="block text-sm font-semibold text-slate-700">
-                Địa chỉ thường trú / Trạm xuất phát tại Đà Nẵng (Gõ gợi ý &amp; ghim trên bản đồ)
+                Địa chỉ thường trú / Trạm xuất phát tại TP. Đà Nẵng
               </label>
               <AddressAutocompleteInput
                 required
@@ -528,30 +526,6 @@ export const WorkerProfileReg = () => {
                 }
                 placeholder="Gõ số nhà, tên đường tại TP. Đà Nẵng..."
               />
-              {(() => {
-                const stationCoords =
-                  formData.lat && formData.lng
-                    ? { lat: formData.lat, lng: formData.lng }
-                    : currentTech?.lat && currentTech?.lng
-                    ? { lat: currentTech.lat, lng: currentTech.lng }
-                    : resolveDaNangCoords(formData.address);
-                return (
-                  <CompactMapPicker
-                    lat={stationCoords.lat}
-                    lng={stationCoords.lng}
-                    heightClass="h-52"
-                    label="Kéo thả ghim xanh tới đúng vị trí trạm xuất phát của bạn tại Đà Nẵng"
-                    onPickLocation={({ fullAddress, lat, lng }) =>
-                      setFormData((prev) => ({
-                        ...prev,
-                        address: fullAddress,
-                        lat,
-                        lng,
-                      }))
-                    }
-                  />
-                );
-              })()}
             </div>
           </div>
         </div>
@@ -574,7 +548,6 @@ export const WorkerProfileReg = () => {
               return (
                 <label
                   key={cat.id}
-                  onClick={() => handleToggleCategory(cat.code)}
                   className={`flex items-start gap-3 p-3.5 rounded-xl border cursor-pointer transition-colors ${
                     checked
                       ? 'border-blue-500 bg-blue-50/50 shadow-2xs'
@@ -584,7 +557,7 @@ export const WorkerProfileReg = () => {
                   <input
                     type="checkbox"
                     checked={checked}
-                    onChange={() => {}}
+                    onChange={() => handleToggleCategory(cat.code)}
                     className="mt-0.5 h-4 w-4 rounded text-blue-600 border-slate-300 focus:ring-blue-500"
                   />
                   <div>

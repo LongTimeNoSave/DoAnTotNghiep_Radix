@@ -1,3 +1,5 @@
+import { BLANK_AVATAR_SKETCH } from '../utils/avatarUtils';
+
 // Mock Data hoàn chỉnh cho Hệ thống Kết nối Dịch vụ Sửa chữa tại nhà
 
 export const INITIAL_CATEGORIES = [
@@ -108,7 +110,7 @@ export const INITIAL_USERS = [
     phone: '0912 345 678',
     role: 'customer',
     address: '88 Nguyễn Văn Linh, Phường Nam Dương, Quận Hải Châu, TP. Đà Nẵng',
-    avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80',
+    avatar: BLANK_AVATAR_SKETCH,
     status: 'active'
   },
   {
@@ -119,7 +121,7 @@ export const INITIAL_USERS = [
     phone: '0988 112 233',
     role: 'technician',
     address: '142 Nguyễn Văn Linh, Quận Hải Châu, TP. Đà Nẵng',
-    avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=200&q=80',
+    avatar: BLANK_AVATAR_SKETCH,
     status: 'active'
   },
   {
@@ -130,7 +132,7 @@ export const INITIAL_USERS = [
     phone: '0977 445 566',
     role: 'technician',
     address: '45 Ngũ Hành Sơn, Quận Ngũ Hành Sơn, TP. Đà Nẵng',
-    avatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=200&q=80',
+    avatar: BLANK_AVATAR_SKETCH,
     status: 'active'
   },
   {
@@ -141,7 +143,7 @@ export const INITIAL_USERS = [
     phone: '0909 999 888',
     role: 'admin',
     address: 'Trụ sở Điều phối RADIX Center, Quận Hải Châu, TP. Đà Nẵng',
-    avatar: 'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?auto=format&fit=crop&w=200&q=80',
+    avatar: BLANK_AVATAR_SKETCH,
     status: 'active'
   }
 ];
@@ -165,7 +167,7 @@ export const INITIAL_TECHNICIANS = [
     rejectionReason: '',
     completedJobs: 1380,
     estimatedEarnings: 32500000,
-    avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=300&q=80',
+    avatar: BLANK_AVATAR_SKETCH,
     certificates: [
       {
         id: 'cred-t1-1',
@@ -228,7 +230,7 @@ export const INITIAL_TECHNICIANS = [
     rejectionReason: '',
     completedJobs: 2280,
     estimatedEarnings: 45200000,
-    avatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=300&q=80',
+    avatar: BLANK_AVATAR_SKETCH,
     certificates: [
       {
         id: 'cred-t2-1',
@@ -291,7 +293,7 @@ export const INITIAL_TECHNICIANS = [
     rejectionReason: '',
     completedJobs: 1040,
     estimatedEarnings: 27800000,
-    avatar: 'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?auto=format&fit=crop&w=300&q=80',
+    avatar: BLANK_AVATAR_SKETCH,
     certificates: [
       {
         id: 'cred-t3-1',
@@ -354,7 +356,7 @@ export const INITIAL_TECHNICIANS = [
     rejectionReason: '',
     completedJobs: 1950,
     estimatedEarnings: 38400000,
-    avatar: 'https://images.unsplash.com/photo-1522075469751-3a6694fb2f61?auto=format&fit=crop&w=300&q=80',
+    avatar: BLANK_AVATAR_SKETCH,
     certificates: [
       {
         id: 'cred-t4-1',
@@ -407,7 +409,7 @@ export const INITIAL_TECHNICIANS = [
     rejectionReason: '',
     completedJobs: 70,
     estimatedEarnings: 8500000,
-    avatar: 'https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?auto=format&fit=crop&w=300&q=80',
+    avatar: BLANK_AVATAR_SKETCH,
     certificates: [
       {
         id: 'cred-t5-1',
@@ -470,7 +472,7 @@ export const INITIAL_TECHNICIANS = [
     rejectionReason: 'Thẻ An toàn điện Nhóm 3 đã quá hạn 24 tháng (hết hạn 03/2025) và chưa bổ sung Phiếu Lý lịch tư pháp số 1.',
     completedJobs: 18,
     estimatedEarnings: 2100000,
-    avatar: 'https://images.unsplash.com/photo-1492562080023-ab3db95bfbce?auto=format&fit=crop&w=300&q=80',
+    avatar: BLANK_AVATAR_SKETCH,
     certificates: [
       {
         id: 'cred-t6-1',
@@ -505,6 +507,8 @@ export const INITIAL_ORDERS = [
     customerName: 'Phan Quốc Huy',
     customerPhone: '0912 345 678',
     customerAddress: '88 Nguyễn Văn Linh, Phường Nam Dương, Quận Hải Châu, TP. Đà Nẵng',
+    latitude: 16.0604,
+    longitude: 108.2158,
     categoryCode: 'electric',
     categoryName: 'Sửa điện dân dụng',
     serviceTitle: 'Chập cầu dao tổng tầng 2 & Mất điện ổ cắm bếp',
@@ -513,15 +517,22 @@ export const INITIAL_ORDERS = [
     scheduledTime: 'Cấp tốc (15-30 phút)',
     estimatedPrice: '250.000 đ - 400.000 đ',
     finalPrice: 320000,
+    priceNote: '',
+    paymentMethod: 'bank_transfer',
+    paymentStatus: 'unpaid',
+    paymentReference: '',
+    paidAt: null,
     technicianId: 'tech-1',
     technicianName: 'Nguyễn Văn Tuấn',
     technicianPhone: '0988 112 233',
-    technicianAvatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=300&q=80',
+    technicianAvatar: BLANK_AVATAR_SKETCH,
     status: 'in_progress', // pending -> accepted -> in_progress -> completed -> finished (reviewed) -> cancelled
     createdAt: '2026-11-20T17:45:00Z',
     acceptedAt: '2026-11-20T17:50:00Z',
     startedAt: '2026-11-20T18:10:00Z',
     completedAt: null,
+    warrantyCode: '',
+    warrantyExpiresAt: null,
     rating: null,
     reviewComment: ''
   },
@@ -532,6 +543,8 @@ export const INITIAL_ORDERS = [
     customerName: 'Phan Quốc Huy',
     customerPhone: '0912 345 678',
     customerAddress: '156 Bạch Đằng, Phường Hải Châu I, Quận Hải Châu, TP. Đà Nẵng',
+    latitude: 16.0678,
+    longitude: 108.2244,
     categoryCode: 'hvac',
     categoryName: 'Điện lạnh & Điều hòa',
     serviceTitle: 'Vệ sinh 2 máy lạnh Daikin Inverter & Nạp thêm gas',
@@ -540,15 +553,22 @@ export const INITIAL_ORDERS = [
     scheduledTime: 'Hôm nay, 19:30',
     estimatedPrice: '400.000 đ - 600.000 đ',
     finalPrice: 500000,
+    priceNote: 'Vệ sinh sâu dàn nóng/lạnh 2 máy (300.000đ) + nạp bổ sung 25 PSI gas R32 chuẩn Daikin (200.000đ).',
+    paymentMethod: 'bank_transfer',
+    paymentStatus: 'unpaid',
+    paymentReference: '',
+    paidAt: null,
     technicianId: 'tech-1',
     technicianName: 'Nguyễn Văn Tuấn',
     technicianPhone: '0988 112 233',
-    technicianAvatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=300&q=80',
+    technicianAvatar: BLANK_AVATAR_SKETCH,
     status: 'completed', // Thợ đã báo hoàn thành -> Khách cần bấm nghiệm thu & đánh giá
     createdAt: '2026-11-20T14:20:00Z',
     acceptedAt: '2026-11-20T14:25:00Z',
     startedAt: '2026-11-20T15:00:00Z',
     completedAt: '2026-11-20T16:15:00Z',
+    warrantyCode: '',
+    warrantyExpiresAt: null,
     rating: null,
     reviewComment: ''
   },
@@ -559,6 +579,8 @@ export const INITIAL_ORDERS = [
     customerName: 'Phan Quốc Huy',
     customerPhone: '0912 345 678',
     customerAddress: '42 Võ Nguyên Giáp, Phường Phước Mỹ, Quận Sơn Trà, TP. Đà Nẵng',
+    latitude: 16.0635,
+    longitude: 108.2452,
     categoryCode: 'plumbing',
     categoryName: 'Sửa ống nước & Bơm',
     serviceTitle: 'Thông tắc bồn rửa chén & Dò rỉ van nước cấp',
@@ -567,15 +589,22 @@ export const INITIAL_ORDERS = [
     scheduledTime: '15-20 phút',
     estimatedPrice: '200.000 đ - 350.000 đ',
     finalPrice: 280000,
+    priceNote: 'Thông tắc ống thoát bằng máy lò xo chuyên dụng + thay mới dây cấp inox 304.',
+    paymentMethod: 'bank_transfer',
+    paymentStatus: 'paid',
+    paymentReference: 'VQR-RDX-9780',
+    paidAt: '2026-11-18T10:45:00Z',
     technicianId: 'tech-2',
     technicianName: 'Trần Quốc Thắng',
     technicianPhone: '0977 445 566',
-    technicianAvatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=300&q=80',
+    technicianAvatar: BLANK_AVATAR_SKETCH,
     status: 'finished',
     createdAt: '2026-11-18T09:10:00Z',
     acceptedAt: '2026-11-18T09:15:00Z',
     startedAt: '2026-11-18T09:35:00Z',
     completedAt: '2026-11-18T10:40:00Z',
+    warrantyCode: 'RD-BH-RDX-9780',
+    warrantyExpiresAt: '2026-12-18T10:45:00Z',
     rating: 5,
     reviewComment: 'Thợ Thắng có mặt rất đúng giờ (khoảng 15 phút), làm việc sạch sẽ, mang đầy đủ máy lò xo thông cống và thay phụ tùng chính hãng.'
   },
@@ -586,6 +615,8 @@ export const INITIAL_ORDERS = [
     customerName: 'Lê Minh Hằng',
     customerPhone: '0938 123 789',
     customerAddress: '210 Điện Biên Phủ, Phường Chính Gián, Quận Thanh Khê, TP. Đà Nẵng',
+    latitude: 16.0658,
+    longitude: 108.1915,
     categoryCode: 'locksmith',
     categoryName: 'Khóa cửa & Bản lề kính',
     serviceTitle: 'Kẹt chìa khóa chống trộm cửa cuốn',
@@ -594,6 +625,11 @@ export const INITIAL_ORDERS = [
     scheduledTime: 'Cấp tốc 15 phút',
     estimatedPrice: '200.000 đ - 350.000 đ',
     finalPrice: null,
+    priceNote: '',
+    paymentMethod: 'cash',
+    paymentStatus: 'unpaid',
+    paymentReference: '',
+    paidAt: null,
     technicianId: null, // Đang chờ thợ nhận
     technicianName: null,
     technicianPhone: null,
@@ -603,6 +639,8 @@ export const INITIAL_ORDERS = [
     acceptedAt: null,
     startedAt: null,
     completedAt: null,
+    warrantyCode: '',
+    warrantyExpiresAt: null,
     rating: null,
     reviewComment: ''
   }
