@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useApp } from '../../context/AppContext';
 import { ApprovalStatusBadge } from '../../components/common/StatusBadge';
 import { Modal } from '../../components/common/Modal';
+import { resolveAvatarSrc } from '../../utils/avatarUtils';
 import {
   CREDENTIAL_TYPES,
   normalizeCertificatesList,
@@ -289,9 +290,9 @@ export const WorkerApprovals = () => {
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-center gap-3">
                     <img
-                      src={tech.avatar}
+                      src={resolveAvatarSrc(tech.avatar)}
                       alt={tech.fullName}
-                      className="w-14 h-14 rounded-2xl object-cover border border-slate-200"
+                      className="w-14 h-14 rounded-2xl object-cover border border-slate-200 bg-slate-50"
                     />
                     <div>
                       <h3 className="font-bold text-slate-900 text-base">
@@ -500,9 +501,9 @@ export const WorkerApprovals = () => {
               <div className="flex items-center justify-between gap-4 border-b border-slate-100 pb-4">
                 <div className="flex items-center gap-3.5">
                   <img
-                    src={viewingTech.avatar}
+                    src={resolveAvatarSrc(viewingTech.avatar)}
                     alt={viewingTech.fullName}
-                    className="w-14 h-14 rounded-2xl object-cover border border-slate-200"
+                    className="w-14 h-14 rounded-2xl object-cover border border-slate-200 bg-slate-50"
                   />
                   <div>
                     <h3 className="font-bold text-slate-900 text-base">

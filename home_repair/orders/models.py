@@ -48,6 +48,14 @@ class RepairOrder(models.Model):
         ('immediate', 'Cấp tốc 15-30 phút'),
         ('scheduled', 'Hẹn giờ cụ thể'),
     )
+    PAYMENT_METHOD_CHOICES = (
+        ('cash', 'Tiền mặt sau khi sửa'),
+        ('bank_transfer', 'Chuyển khoản VietQR 24/7'),
+    )
+    PAYMENT_STATUS_CHOICES = (
+        ('unpaid', 'Chưa thanh toán'),
+        ('paid', 'Đã thanh toán'),
+    )
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     order_number = models.CharField(max_length=20, unique=True, default=generate_order_number)
@@ -76,6 +84,14 @@ class RepairOrder(models.Model):
     estimated_price = models.CharField(max_length=100, blank=True, default='')
     final_price = models.PositiveIntegerField(null=True, blank=True)
     price_note = models.TextField(blank=True, default='')
+    payment_method = models.CharField(
+        max_length=20, choices=PAYMENT_METHOD_CHOICES, default='cash'
+    )
+    payment_status = models.CharField(
+        max_length=20, choices=PAYMENT_STATUS_CHOICES, default='unpaid'
+    )
+    payment_reference = models.CharField(max_length=100, blank=True, default='')
+    paid_at = models.DateTimeField(null=True, blank=True)
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='pending')
 
     warranty_code = models.CharField(max_length=30, blank=True, default='')
@@ -118,11 +134,13 @@ class OrderMessage(models.Model):
     )
     sender_name = models.CharField(max_length=120)
     is_system = models.BooleanField(default=False)
-    text = models.TextField()
+    text = models.TextField(blank=True, default='')
+    image_url = models.TextField(blank=True, default='')
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ['created_at']
 
     def __str__(self):
-        return f"[{self.order.order_number}] {self.sender_name}: {self.text[:30]}"
+        preview = self.text[:30] if self.text else '[Ảnh hiện trường]'
+        return f"[{self.order.order_number}] {self.sender_name}: {preview}"

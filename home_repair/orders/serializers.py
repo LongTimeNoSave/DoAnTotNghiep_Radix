@@ -8,7 +8,7 @@ class OrderMessageSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = OrderMessage
-        fields = ('id', 'order', 'sender_id', 'sender_name', 'is_system', 'text', 'created_at')
+        fields = ('id', 'order', 'sender_id', 'sender_name', 'is_system', 'text', 'image_url', 'created_at')
         read_only_fields = ('id', 'order', 'sender_id', 'sender_name', 'is_system', 'created_at')
 
 
@@ -17,8 +17,11 @@ class RepairOrderSerializer(serializers.ModelSerializer):
     customer_phone = serializers.CharField(source='customer.phone', read_only=True)
     technician_name = serializers.SerializerMethodField()
     technician_phone = serializers.SerializerMethodField()
+    technician_avatar_url = serializers.SerializerMethodField()
     category_code = serializers.CharField(source='category.code', read_only=True)
     category_name = serializers.CharField(source='category.name', read_only=True)
+    rating = serializers.SerializerMethodField()
+    review_comment = serializers.SerializerMethodField()
 
     class Meta:
         model = RepairOrder
@@ -31,6 +34,7 @@ class RepairOrderSerializer(serializers.ModelSerializer):
             'technician',
             'technician_name',
             'technician_phone',
+            'technician_avatar_url',
             'category',
             'category_code',
             'category_name',
@@ -44,10 +48,16 @@ class RepairOrderSerializer(serializers.ModelSerializer):
             'estimated_price',
             'final_price',
             'price_note',
+            'payment_method',
+            'payment_status',
+            'payment_reference',
+            'paid_at',
             'status',
             'warranty_code',
             'warranty_expires_at',
             'cancel_reason',
+            'rating',
+            'review_comment',
             'created_at',
             'accepted_at',
             'started_at',
@@ -58,10 +68,14 @@ class RepairOrderSerializer(serializers.ModelSerializer):
             'id',
             'order_number',
             'customer',
+            'payment_status',
+            'paid_at',
             'status',
             'warranty_code',
             'warranty_expires_at',
             'cancel_reason',
+            'rating',
+            'review_comment',
             'created_at',
             'accepted_at',
             'started_at',
@@ -74,6 +88,17 @@ class RepairOrderSerializer(serializers.ModelSerializer):
 
     def get_technician_phone(self, obj):
         return obj.technician.phone if obj.technician else None
+
+    def get_technician_avatar_url(self, obj):
+        return obj.technician.avatar_url if obj.technician else ''
+
+    def get_rating(self, obj):
+        review = getattr(obj, 'review', None)
+        return review.rating if review else None
+
+    def get_review_comment(self, obj):
+        review = getattr(obj, 'review', None)
+        return review.comment if review else ''
 
 
 class RepairOrderCreateSerializer(serializers.ModelSerializer):
@@ -99,4 +124,5 @@ class RepairOrderCreateSerializer(serializers.ModelSerializer):
             'longitude',
             'urgency',
             'scheduled_time',
+            'payment_method',
         )

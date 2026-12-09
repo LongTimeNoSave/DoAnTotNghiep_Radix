@@ -1,6 +1,7 @@
 import { createContext, useContext, useState, useEffect } from 'react';
 import { INITIAL_USERS } from '../data/mockData';
 import { backendApi } from '../services/backendApi';
+import { sanitizeCustomAvatar } from '../utils/avatarUtils';
 
 const AuthContext = createContext();
 
@@ -15,7 +16,10 @@ export const AuthProvider = ({ children }) => {
     const saved = localStorage.getItem('radix_auth_user');
     if (saved) {
       try {
-        return JSON.parse(saved);
+        const parsed = JSON.parse(saved);
+        if (parsed) {
+          return { ...parsed, avatar: sanitizeCustomAvatar(parsed.avatar) };
+        }
       } catch {
         /* ignore */
       }
@@ -58,7 +62,9 @@ export const AuthProvider = ({ children }) => {
             fullName: profile.full_name || prev?.fullName,
             phone: profile.phone || prev?.phone,
             role: profile.role,
-            avatar: profile.avatar_url || prev?.avatar,
+            avatar:
+              sanitizeCustomAvatar(profile.avatar_url) ||
+              sanitizeCustomAvatar(prev?.avatar),
             address:
               profile.customer_profile?.address ||
               profile.technician_profile?.address ||
@@ -102,6 +108,9 @@ export const AuthProvider = ({ children }) => {
       address: 'TP. Đà Nẵng',
     };
 
+    // Xóa JWT cũ trước khi đổi vai trò để tránh gửi nhầm token của vai trò trước
+    localStorage.removeItem('radix_access_token');
+    localStorage.removeItem('radix_refresh_token');
     localStorage.setItem('radix_auth_user', JSON.stringify(matchingUser));
     localStorage.setItem('radix_auth_role', newRole);
     setCurrentUser(matchingUser);
@@ -151,7 +160,7 @@ export const AuthProvider = ({ children }) => {
           fullName: profile.full_name,
           phone: profile.phone || '0912 345 678',
           role: profile.role,
-          avatar: profile.avatar_url,
+          avatar: sanitizeCustomAvatar(profile.avatar_url),
           address:
             profile.customer_profile?.address ||
             profile.technician_profile?.address ||
@@ -163,8 +172,19 @@ export const AuthProvider = ({ children }) => {
         window.dispatchEvent(new Event('radix-auth-changed'));
         return { success: true, user: loggedUser };
       }
-    } catch {
-      // Fallback sang dữ liệu Mock khi chưa bật Backend
+    } catch (err) {
+      // Nếu Backend phản hồi 400/401 (sai mật khẩu hoặc tài khoản bị khóa) -> trả lỗi thật, không cho fallback!
+      if (err?.response && [400, 401, 403].includes(err.response.status)) {
+        localStorage.removeItem('radix_access_token');
+        localStorage.removeItem('radix_refresh_token');
+        return {
+          success: false,
+          error:
+            err.response.data?.detail ||
+            'Tên đăng nhập hoặc mật khẩu không chính xác. Vui lòng kiểm tra lại.',
+        };
+      }
+      // Chỉ fallback sang dữ liệu Mock khi Backend thực sự chưa bật (lỗi mạng)
     }
 
     const found = INITIAL_USERS.find(
@@ -216,23 +236,30 @@ export const AuthProvider = ({ children }) => {
 
     if (localStorage.getItem('radix_access_token')) {
       try {
-        const res = await backendApi.updateProfile({
+        const patchPayload = {
           first_name,
           last_name,
           phone: updatedData.phone,
           email: updatedData.email,
-          avatar_url: updatedData.avatar ?? '',
           address: updatedData.address,
           latitude: updatedData.latitude,
           longitude: updatedData.longitude,
-        });
+        };
+        // Chỉ gửi avatar_url khi người dùng thực sự cập nhật/xóa avatar (tránh WorkerProfileReg ghi đè thành chuỗi rỗng)
+        if (updatedData.avatar !== undefined) {
+          patchPayload.avatar_url = updatedData.avatar ?? '';
+        }
+        const res = await backendApi.updateProfile(patchPayload);
         if (res?.id) {
           setCurrentUser((prev) => ({
             ...prev,
             fullName: res.full_name || cleanName || prev?.fullName,
             email: res.email || prev?.email,
             phone: res.phone || prev?.phone,
-            avatar: res.avatar_url || updatedData.avatar || prev?.avatar,
+            avatar:
+              updatedData.avatar !== undefined
+                ? sanitizeCustomAvatar(res.avatar_url ?? updatedData.avatar)
+                : sanitizeCustomAvatar(res.avatar_url || prev?.avatar),
             address:
               res.customer_profile?.address ||
               res.technician_profile?.address ||

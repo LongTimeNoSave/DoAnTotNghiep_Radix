@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useApp } from '../../context/AppContext';
 import { RadixLogo } from './RadixLogo';
 import { ThemeLangControls } from './ThemeLangControls';
+import { resolveAvatarSrc } from '../../utils/avatarUtils';
 import {
   Wrench,
   User,
@@ -20,16 +21,180 @@ import {
   AlertTriangle,
   UserCheck,
   Heart,
-  PhoneCall
+  PhoneCall,
+  Bell
 } from 'lucide-react';
 
 export const Navbar = () => {
   const { currentUser, role, switchRole, logout, isAuthenticated } = useAuth();
-  const { favoriteTechIds } = useApp();
+  const { favoriteTechIds, orders, technicians, disputes, unreadChatItems, markChatAsRead } = useApp();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isUserDropdownOpen, setIsUserDropdownOpen] = useState(false);
+  const [isNotifOpen, setIsNotifOpen] = useState(false);
+  const [readNotifIds, setReadNotifIds] = useState([]);
+  const notifContainerRef = useRef(null);
   const navigate = useNavigate();
   const location = useLocation();
+
+  useEffect(() => {
+    const handleOutsideClick = (e) => {
+      if (
+        notifContainerRef.current &&
+        !notifContainerRef.current.contains(e.target)
+      ) {
+        setIsNotifOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    return () => document.removeEventListener('mousedown', handleOutsideClick);
+  }, []);
+
+  // Danh sách thông báo động theo đúng vai trò đang đăng nhập (ưu tiên tin nhắn chưa đọc lên đầu)
+  const notifications = useMemo(() => {
+    if (!isAuthenticated) return [];
+    const list = [];
+
+    if (Array.isArray(unreadChatItems) && unreadChatItems.length > 0) {
+      unreadChatItems.forEach((chatItem) => {
+        const previewText = chatItem.text
+          ? chatItem.text
+          : chatItem.imageUrl
+          ? 'Đã gửi một ảnh hiện trường'
+          : 'Bạn có tin nhắn mới';
+        list.push({
+          id: `chat-unread-${chatItem.orderId}-${chatItem.unreadCount}`,
+          title: `${chatItem.unreadCount} tin nhắn mới từ ${chatItem.senderName}`,
+          desc: `Đơn #${chatItem.orderNumber}: ${previewText}`,
+          to:
+            role === 'technician'
+              ? `/worker/dashboard?chat=${chatItem.orderId}`
+              : `/my-orders?chat=${chatItem.orderId}`,
+          tone: 'blue',
+          isChat: true,
+          chatOrderId: chatItem.orderId,
+        });
+      });
+    }
+
+    if (role === 'customer') {
+      const myOrders = orders.filter(
+        (o) =>
+          String(o.customerId) === String(currentUser?.id) ||
+          o.customerName === currentUser?.fullName
+      );
+      myOrders.forEach((o) => {
+        if (o.status === 'completed') {
+          list.push({
+            id: `cust-comp-${o.id}`,
+            title: `Đơn #${o.orderNumber} chờ bạn nghiệm thu`,
+            desc: `Thợ ${o.technicianName || ''} đã báo hoàn thành (${(
+              o.finalPrice || 0
+            ).toLocaleString('vi-VN')} đ). Thanh toán & kích hoạt BH 30 ngày.`,
+            to: `/my-orders?order=${o.id}`,
+            tone: 'emerald',
+          });
+        } else if (o.status === 'in_progress') {
+          list.push({
+            id: `cust-prog-${o.id}`,
+            title: `Thợ đang sửa đơn #${o.orderNumber}`,
+            desc: `${o.technicianName || 'Kỹ thuật viên'} đang thực hiện tại ${o.customerAddress}.`,
+            to: `/my-orders?order=${o.id}`,
+            tone: 'blue',
+          });
+        } else if (o.status === 'accepted') {
+          list.push({
+            id: `cust-acc-${o.id}`,
+            title: `Thợ đã nhận đơn #${o.orderNumber}`,
+            desc: `${o.technicianName || 'Kỹ thuật viên'} đang di chuyển · ${o.scheduledTime}.`,
+            to: `/my-orders?order=${o.id}`,
+            tone: 'teal',
+          });
+        }
+      });
+    } else if (role === 'technician') {
+      const myTech =
+        technicians.find(
+          (t) =>
+            currentUser?.id &&
+            (t.id === currentUser.id || t.userId === currentUser.id)
+        ) ||
+        (currentUser?.username === 'vantuan_tech'
+          ? technicians.find((t) => t.id === 'tech-1')
+          : null);
+
+      const pendingCount = orders.filter(
+        (o) =>
+          o.status === 'pending' &&
+          !(o.declinedByTechIds || []).includes(myTech?.id)
+      ).length;
+      if (pendingCount > 0) {
+        list.push({
+          id: `tech-pending-${pendingCount}`,
+          title: `${pendingCount} yêu cầu sửa chữa mới quanh Đà Nẵng`,
+          desc: 'Kiểm tra chi tiết và chấp nhận đơn phù hợp khung giờ của bạn.',
+          to: '/worker/dashboard',
+          tone: 'amber',
+        });
+      }
+
+      orders
+        .filter(
+          (o) =>
+            myTech &&
+            (o.technicianId === myTech.id || o.technicianId === myTech.userId) &&
+            o.status === 'accepted' &&
+            o.urgency === 'scheduled'
+        )
+        .forEach((o) => {
+          list.push({
+            id: `tech-sched-${o.id}`,
+            title: `Lịch hẹn sắp tới #${o.orderNumber}`,
+            desc: `${o.scheduledTime} · ${o.serviceTitle}`,
+            to: '/worker/dashboard',
+            tone: 'teal',
+          });
+        });
+
+      if (myTech?.approvalStatus === 'rejected') {
+        list.push({
+          id: `tech-rej-${myTech.id}`,
+          title: 'Hồ sơ chuyên môn cần bổ sung',
+          desc: myTech.rejectionReason || 'Vui lòng cập nhật lại giấy tờ pháp lý.',
+          to: '/worker/profile',
+          tone: 'rose',
+        });
+      }
+    } else if (role === 'admin') {
+      const pendingTechs = technicians.filter(
+        (t) => t.approvalStatus === 'pending'
+      ).length;
+      const openDisputes = disputes.filter((d) => d.status !== 'resolved').length;
+      if (pendingTechs > 0) {
+        list.push({
+          id: `adm-tech-${pendingTechs}`,
+          title: `${pendingTechs} hồ sơ thợ chờ thẩm định`,
+          desc: 'Đối chiếu CCCD, Lý lịch tư pháp & Thẻ An toàn điện Nhóm 3.',
+          to: '/admin/approvals',
+          tone: 'amber',
+        });
+      }
+      if (openDisputes > 0) {
+        list.push({
+          id: `adm-disp-${openDisputes}`,
+          title: `${openDisputes} khiếu nại / bảo hành cần xử lý`,
+          desc: 'Xem chi tiết đối soát giữa khách hàng và kỹ thuật viên.',
+          to: '/admin/disputes',
+          tone: 'rose',
+        });
+      }
+    }
+
+    return list.slice(0, 8);
+  }, [isAuthenticated, role, orders, technicians, disputes, currentUser, unreadChatItems]);
+
+  const unreadCount = notifications.filter(
+    (n) => !readNotifIds.includes(n.id)
+  ).length;
 
   const handleRoleChange = (newRole) => {
     switchRole(newRole);
@@ -309,19 +474,124 @@ export const Navbar = () => {
             <ThemeLangControls />
 
             {isAuthenticated ? (
-              <div className="relative">
-                <button
-                  type="button"
-                  onClick={() => setIsUserDropdownOpen(!isUserDropdownOpen)}
-                  className="flex items-center gap-2 p-1.5 rounded-xl hover:bg-slate-100 transition-colors border border-transparent hover:border-slate-200"
-                >
+              <div className="flex items-center gap-1.5">
+                {/* Nút Chuông Thông báo ngay cạnh Avatar */}
+                <div ref={notifContainerRef} className="relative">
+                  <button
+                    type="button"
+                    aria-label="Thông báo hệ thống"
+                    onClick={() => {
+                      setIsNotifOpen((prev) => !prev);
+                      setIsUserDropdownOpen(false);
+                    }}
+                    className="relative p-2 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 border border-transparent hover:border-slate-200 transition-colors"
+                  >
+                    <Bell className="w-4 h-4" />
+                    {unreadCount > 0 && (
+                      <span className="absolute -top-0.5 -right-0.5 min-w-[17px] h-[17px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-bold flex items-center justify-center border-2 border-white">
+                        {unreadCount}
+                      </span>
+                    )}
+                  </button>
+
+                  {isNotifOpen && (
+                    <div className="absolute right-0 mt-2 w-80 sm:w-96 rounded-2xl bg-white shadow-xl border border-slate-200 overflow-hidden z-50">
+                      <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-bold text-slate-900">
+                            Thông báo mới
+                          </span>
+                          {unreadCount > 0 && (
+                            <span className="px-1.5 py-0.5 rounded-full bg-rose-50 text-rose-700 font-mono text-[10px] font-bold">
+                              {unreadCount}
+                            </span>
+                          )}
+                        </div>
+                        {unreadCount > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setReadNotifIds(notifications.map((n) => n.id));
+                              (unreadChatItems || []).forEach((c) => markChatAsRead(c.orderId));
+                            }}
+                            className="text-[11px] font-semibold text-blue-600 hover:underline"
+                          >
+                            Đánh dấu đã đọc
+                          </button>
+                        )}
+                      </div>
+
+                      {notifications.length === 0 ? (
+                        <div className="py-8 px-4 text-center text-xs text-slate-400">
+                          Hiện chưa có thông báo mới nào.
+                        </div>
+                      ) : (
+                        <div className="max-h-80 overflow-y-auto divide-y divide-slate-100">
+                          {notifications.map((item) => {
+                            const isRead = readNotifIds.includes(item.id);
+                            return (
+                              <Link
+                                key={item.id}
+                                to={item.to}
+                                onClick={() => {
+                                  if (!isRead) {
+                                    setReadNotifIds((prev) => [...prev, item.id]);
+                                  }
+                                  if (item.isChat && item.chatOrderId) {
+                                    markChatAsRead(item.chatOrderId);
+                                  }
+                                  setIsNotifOpen(false);
+                                }}
+                                className={`block px-4 py-3 hover:bg-slate-50 transition-colors ${
+                                  !isRead ? 'bg-blue-50/30' : ''
+                                }`}
+                              >
+                                <div className="flex items-start gap-2.5">
+                                  <span
+                                    className={`w-2 h-2 rounded-full mt-1.5 flex-shrink-0 ${
+                                      isRead
+                                        ? 'bg-slate-300'
+                                        : item.tone === 'emerald'
+                                        ? 'bg-emerald-500'
+                                        : item.tone === 'amber'
+                                        ? 'bg-amber-500'
+                                        : item.tone === 'rose'
+                                        ? 'bg-rose-500'
+                                        : 'bg-blue-600'
+                                    }`}
+                                  />
+                                  <div className="min-w-0 flex-1">
+                                    <p className="text-xs font-bold text-slate-900 leading-snug">
+                                      {item.title}
+                                    </p>
+                                    <p className="text-[11px] text-slate-500 mt-0.5 line-clamp-2 leading-relaxed">
+                                      {item.desc}
+                                    </p>
+                                  </div>
+                                </div>
+                              </Link>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {/* Avatar Dropdown */}
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsUserDropdownOpen(!isUserDropdownOpen);
+                      setIsNotifOpen(false);
+                    }}
+                    className="flex items-center gap-2 p-1.5 rounded-xl hover:bg-slate-100 transition-colors border border-transparent hover:border-slate-200"
+                  >
                   <img
-                    src={
-                      currentUser?.avatar ||
-                      'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=100&q=80'
-                    }
+                    src={resolveAvatarSrc(currentUser?.avatar)}
                     alt={currentUser?.fullName}
-                    className="w-8 h-8 rounded-lg object-cover border border-slate-200"
+                    className="w-8 h-8 rounded-lg object-cover border border-slate-200 bg-slate-50"
                   />
                   <div className="text-left hidden sm:block">
                     <p className="text-xs font-bold text-slate-900 leading-tight max-w-[130px] truncate">
@@ -406,6 +676,7 @@ export const Navbar = () => {
                     </button>
                   </div>
                 )}
+                </div>
               </div>
             ) : (
               <div className="flex items-center gap-2">

@@ -4,6 +4,7 @@ import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
 import { DirectBookingModal } from '../../components/common/DirectBookingModal';
 import { TechnicianProfileModal } from '../../components/common/TechnicianProfileModal';
+import { resolveAvatarSrc, sanitizeCustomAvatar } from '../../utils/avatarUtils';
 import {
   Search,
   X,
@@ -211,11 +212,15 @@ export const TechniciansDirectory = () => {
                 className="bg-white rounded-2xl border border-slate-200 overflow-hidden hover:border-slate-300 hover:shadow-sm transition-all flex flex-col justify-between"
               >
                 <div>
-                  <div className="relative h-48 bg-slate-100 overflow-hidden">
+                  <div className="relative h-48 bg-slate-50 border-b border-slate-100 overflow-hidden flex items-center justify-center">
                     <img
-                      src={tech.avatar}
+                      src={resolveAvatarSrc(tech.avatar)}
                       alt={tech.fullName}
-                      className="w-full h-full object-cover object-center"
+                      className={`w-full h-full ${
+                        sanitizeCustomAvatar(tech.avatar)
+                          ? 'object-cover object-center'
+                          : 'object-contain p-4'
+                      }`}
                     />
                     <div
                       className={`absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full text-white text-[10px] font-semibold flex items-center gap-1 shadow-sm ${

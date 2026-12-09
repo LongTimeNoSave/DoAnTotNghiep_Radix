@@ -1,6 +1,9 @@
+import { useNavigate } from 'react-router-dom';
 import { useApp } from '../../context/AppContext';
+import { useAuth } from '../../context/AuthContext';
 import { Modal } from './Modal';
 import { RatingStars } from './RatingStars';
+import { resolveAvatarSrc } from '../../utils/avatarUtils';
 import {
   CREDENTIAL_TYPES,
   normalizeCertificatesList,
@@ -24,8 +27,19 @@ export const TechnicianProfileModal = ({
   onBookDirect
 }) => {
   const { categories, isFavoriteTech, toggleFavoriteTech } = useApp();
+  const { isAuthenticated, role } = useAuth();
+  const navigate = useNavigate();
 
   if (!technician) return null;
+
+  const handleToggleFavorite = () => {
+    if (!isAuthenticated || role === 'guest') {
+      onClose();
+      navigate('/login?redirect=%2Ftechnicians');
+      return;
+    }
+    toggleFavoriteTech(technician.id);
+  };
 
   const favorited = isFavoriteTech(technician.id);
   const techCategories = categories.filter((c) =>
@@ -44,9 +58,9 @@ export const TechnicianProfileModal = ({
         <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-4">
           <div className="flex items-center gap-3.5">
             <img
-              src={technician.avatar}
+              src={resolveAvatarSrc(technician.avatar)}
               alt={technician.fullName}
-              className="w-16 h-16 rounded-2xl object-cover border border-slate-200"
+              className="w-16 h-16 rounded-2xl object-cover border border-slate-200 bg-slate-50"
             />
             <div>
               <h3 className="text-base font-bold text-slate-900">
@@ -66,7 +80,7 @@ export const TechnicianProfileModal = ({
 
           <button
             type="button"
-            onClick={() => toggleFavoriteTech(technician.id)}
+            onClick={handleToggleFavorite}
             aria-label={favorited ? 'Bỏ lưu thợ yêu thích' : 'Lưu thợ yêu thích'}
             className={`p-2 rounded-xl border transition-colors ${
               favorited

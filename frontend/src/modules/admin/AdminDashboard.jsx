@@ -1,9 +1,8 @@
 import { useState, useMemo, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useApp } from '../../context/AppContext';
-import { ADMIN_STATS } from '../../data/mockData';
+import { resolveAvatarSrc } from '../../utils/avatarUtils';
 import {
-  ArrowUp,
   MoreHorizontal,
   Zap,
   Droplets,
@@ -17,22 +16,6 @@ import {
   Sliders,
   ChevronRight
 } from 'lucide-react';
-
-// Dữ liệu 12 tháng cho Biểu đồ Đường cong Kép (Tổng yêu cầu vs Ghép tự động hoàn tất)
-const MONTHLY_SERIES_2026 = [
-  { month: 'T1', requests: 220, autoMatched: 155, revenueTr: 62.4 },
-  { month: 'T2', requests: 185, autoMatched: 198, revenueTr: 54.8 },
-  { month: 'T3', requests: 285, autoMatched: 148, revenueTr: 81.2 },
-  { month: 'T4', requests: 215, autoMatched: 225, revenueTr: 66.5 },
-  { month: 'T5', requests: 335, autoMatched: 170, revenueTr: 96.0 },
-  { month: 'T6', requests: 245, autoMatched: 262, revenueTr: 78.4 },
-  { month: 'T7', requests: 355, autoMatched: 195, revenueTr: 104.2 },
-  { month: 'T8', requests: 265, autoMatched: 292, revenueTr: 86.7 },
-  { month: 'T9', requests: 410, autoMatched: 215, revenueTr: 121.5 },
-  { month: 'T10', requests: 305, autoMatched: 325, revenueTr: 98.9 },
-  { month: 'T11', requests: 465, autoMatched: 268, revenueTr: 142.0 },
-  { month: 'T12', requests: 340, autoMatched: 365, revenueTr: 112.6 },
-];
 
 // Nội suy đường cong mượt Catmull-Rom -> Cubic Bezier cho SVG
 function buildSmoothSvgPath(points, tension = 0.35) {
@@ -96,10 +79,9 @@ const AnimatedKpiValue = ({ targetNum, decimals = 0, suffix = '', useDotThousand
 };
 
 export const AdminDashboard = () => {
-  const { categories, technicians, orders, disputes, approveTechnician } = useApp();
+  const { categories, technicians, orders, disputes } = useApp();
   const [hoveredMonthIdx, setHoveredMonthIdx] = useState(null);
   const [chartPeriod, setChartPeriod] = useState('12m'); // '12m' | '6m'
-  const [selectedCatIds, setSelectedCatIds] = useState([]);
 
   const approvedTechs = useMemo(
     () => technicians.filter((t) => t.approvalStatus === 'approved'),
@@ -114,19 +96,77 @@ export const AdminDashboard = () => {
     [disputes]
   );
 
-  const totalOrdersCount = ADMIN_STATS.totalOrders + Math.max(0, orders.length - 4);
-  const monthlyGmvMillion = (
-    ADMIN_STATS.revenueMonth / 1_000_000 +
-    Math.max(0, orders.length - 4) * 0.35
-  ).toFixed(1);
+  // Tính 100% số liệu thật từ đơn hàng thực tế trên PostgreSQL
+  const liveMetrics = useMemo(() => {
+    const total = orders.length;
+    const finished = orders.filter((o) => o.status === 'finished');
+    const cancelled = orders.filter((o) => o.status === 'cancelled');
+    const active = orders.filter((o) =>
+      ['pending', 'accepted', 'in_progress', 'completed'].includes(o.status)
+    );
+    const pricedOrders = orders.filter(
+      (o) => ['completed', 'finished'].includes(o.status) && Number(o.finalPrice) > 0
+    );
+    const totalRevenueVnd = pricedOrders.reduce(
+      (sum, o) => sum + (Number(o.finalPrice) || 0),
+      0
+    );
+    const avgCostVnd =
+      pricedOrders.length > 0 ? Math.round(totalRevenueVnd / pricedOrders.length) : 0;
+
+    const nonCancelled = orders.filter((o) => o.status !== 'cancelled');
+    const matchedOrders = nonCancelled.filter((o) => Boolean(o.technicianId));
+    const matchRatePct =
+      nonCancelled.length > 0
+        ? Math.round((matchedOrders.length / nonCancelled.length) * 1000) / 10
+        : 0;
+
+    return {
+      total,
+      finishedCount: finished.length,
+      activeCount: active.length,
+      cancelledCount: cancelled.length,
+      pricedCount: pricedOrders.length,
+      totalRevenueVnd,
+      avgCostVnd,
+      matchRatePct,
+      onlineTechsCount: approvedTechs.filter((t) => t.isAvailable).length,
+    };
+  }, [orders, approvedTechs]);
+
+  // Tổng hợp chuỗi 12 tháng trực tiếp từ orders.createdAt
+  const realMonthlySeries = useMemo(() => {
+    const buckets = Array.from({ length: 12 }, (_, idx) => ({
+      month: `T${idx + 1}`,
+      requests: 0,
+      autoMatched: 0,
+      revenueVnd: 0,
+    }));
+
+    orders.forEach((ord) => {
+      const d = ord.createdAt ? new Date(ord.createdAt) : null;
+      const mIdx = d && !Number.isNaN(d.getTime()) ? d.getMonth() : new Date().getMonth();
+      buckets[mIdx].requests += 1;
+      if (ord.technicianId && ord.status !== 'cancelled') {
+        buckets[mIdx].autoMatched += 1;
+      }
+      if (['completed', 'finished'].includes(ord.status) && Number(ord.finalPrice) > 0) {
+        buckets[mIdx].revenueVnd += Number(ord.finalPrice) || 0;
+      }
+    });
+
+    return buckets.map((b) => ({
+      ...b,
+      revenueTr: (b.revenueVnd / 1_000_000).toFixed(2),
+    }));
+  }, [orders]);
 
   const visibleSeries = useMemo(
-    () =>
-      chartPeriod === '6m' ? MONTHLY_SERIES_2026.slice(6) : MONTHLY_SERIES_2026,
-    [chartPeriod]
+    () => (chartPeriod === '6m' ? realMonthlySeries.slice(6) : realMonthlySeries),
+    [chartPeriod, realMonthlySeries]
   );
 
-  // Tọa độ SVG cho Biểu đồ Đường cong Kép
+  // Tọa độ SVG cho Biểu đồ Đường cong Kép (tự co giãn trục Y theo dữ liệu thật)
   const chartGeom = useMemo(() => {
     const width = 760;
     const height = 260;
@@ -136,7 +176,12 @@ export const AdminDashboard = () => {
     const padBottom = 34;
     const plotW = width - padLeft - padRight;
     const plotH = height - padTop - padBottom;
-    const maxY = 500;
+    const peakVal = Math.max(
+      1,
+      ...visibleSeries.map((d) => Math.max(d.requests, d.autoMatched))
+    );
+    const maxY = Math.max(4, Math.ceil(peakVal * 1.25 / 4) * 4);
+    const yTicks = [0, maxY * 0.25, maxY * 0.5, maxY * 0.75, maxY];
 
     const stepX =
       visibleSeries.length > 1 ? plotW / (visibleSeries.length - 1) : plotW;
@@ -172,6 +217,7 @@ export const AdminDashboard = () => {
       plotW,
       plotH,
       maxY,
+      yTicks,
       reqPts,
       matchPts,
       reqPath,
@@ -186,12 +232,6 @@ export const AdminDashboard = () => {
       .sort((a, b) => (b.completedJobs || 0) - (a.completedJobs || 0))
       .slice(0, 5);
   }, [approvedTechs]);
-
-  const toggleSelectCat = (id) => {
-    setSelectedCatIds((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
-    );
-  };
 
   const getCategoryIcon = (code) => {
     switch (code) {
@@ -231,77 +271,92 @@ export const AdminDashboard = () => {
     }
   };
 
-  // Cấu hình 3 Vòng cung Đồng tâm (Concentric Radial Arcs — Không dùng màu tím)
-  const radialChannels = [
-    {
-      label: 'Ghép tự động',
-      share: 62,
-      radius: 82,
-      sweepPct: 0.72,
-      color: '#2563EB', // Cobalt Blue
-      startDeg: -75,
-    },
-    {
-      label: 'Đặt thợ quen',
-      share: 24,
-      radius: 65,
-      sweepPct: 0.56,
-      color: '#0EA5E9', // Sky Cyan
-      startDeg: -85,
-    },
-    {
-      label: 'Trợ lý AI & Danh bạ',
-      share: 14,
-      radius: 48,
-      sweepPct: 0.44,
-      color: '#F43F5E', // Coral Rose
-      startDeg: -65,
-    },
-  ];
+  // 3 Vòng cung Đồng tâm tính theo tỷ lệ TRẠNG THÁI ĐƠN THẬT
+  const radialChannels = useMemo(() => {
+    const base = Math.max(1, liveMetrics.total);
+    const finishedPct = Math.round((liveMetrics.finishedCount / base) * 100);
+    const activePct = Math.round((liveMetrics.activeCount / base) * 100);
+    const cancelledPct =
+      liveMetrics.total > 0
+        ? Math.max(0, 100 - finishedPct - activePct)
+        : 0;
+    return [
+      {
+        label: 'Hoàn tất',
+        share: finishedPct,
+        radius: 82,
+        sweepPct: Math.max(0.03, (finishedPct / 100) * 0.85),
+        color: '#2563EB',
+        startDeg: -90,
+      },
+      {
+        label: 'Đang xử lý',
+        share: activePct,
+        radius: 65,
+        sweepPct: Math.max(0.03, (activePct / 100) * 0.85),
+        color: '#0EA5E9',
+        startDeg: -90,
+      },
+      {
+        label: 'Đã hủy',
+        share: cancelledPct,
+        radius: 48,
+        sweepPct: Math.max(0.03, (cancelledPct / 100) * 0.85),
+        color: '#F43F5E',
+        startDeg: -90,
+      },
+    ];
+  }, [liveMetrics]);
 
+  const useMillionUnit = liveMetrics.totalRevenueVnd >= 1_000_000;
   const kpiCards = [
     {
       title: 'Chi phí sửa trung bình',
-      period: 'Hôm nay',
-      num: 342000,
+      period: 'Dữ liệu thật',
+      num: liveMetrics.avgCostVnd,
       decimals: 0,
       useDotThousands: true,
       suffix: ' ₫',
-      change: '12.5%',
-      progress: 78,
+      subNote: `${liveMetrics.pricedCount} đơn đã chốt giá`,
+      progress: liveMetrics.pricedCount > 0 ? 100 : 0,
       barColor: 'bg-sky-500',
     },
     {
-      title: 'Doanh thu dịch vụ',
-      period: 'Tuần này',
-      num: Number(monthlyGmvMillion),
-      decimals: 1,
-      useDotThousands: false,
-      suffix: ' tr ₫',
-      change: '27.5%',
-      progress: 44,
+      title: 'Tổng doanh thu dịch vụ',
+      period: 'Dữ liệu thật',
+      num: useMillionUnit
+        ? Number((liveMetrics.totalRevenueVnd / 1_000_000).toFixed(1))
+        : liveMetrics.totalRevenueVnd,
+      decimals: useMillionUnit ? 1 : 0,
+      useDotThousands: !useMillionUnit,
+      suffix: useMillionUnit ? ' tr ₫' : ' ₫',
+      subNote: `${liveMetrics.finishedCount} đơn quyết toán`,
+      progress: liveMetrics.totalRevenueVnd > 0 ? 100 : 0,
       barColor: 'bg-rose-500',
     },
     {
-      title: 'Tổng đơn điều phối',
-      period: 'Tháng 11',
-      num: totalOrdersCount,
+      title: 'Tổng đơn trên hệ thống',
+      period: 'PostgreSQL',
+      num: liveMetrics.total,
       decimals: 0,
       useDotThousands: true,
       suffix: '',
-      change: '18.7%',
-      progress: 74,
+      subNote: `${liveMetrics.activeCount} đang chạy`,
+      progress:
+        liveMetrics.total > 0
+          ? Math.round((liveMetrics.finishedCount / liveMetrics.total) * 100)
+          : 0,
       barColor: 'bg-amber-400',
     },
     {
-      title: 'Ghép thợ thành công',
-      period: 'Toàn kỳ',
-      num: Number(ADMIN_STATS.matchSuccessRate),
+      title: 'Tỷ lệ ghép thợ thành công',
+      period: `${liveMetrics.onlineTechsCount}/${approvedTechs.length} thợ rảnh`,
+      num: liveMetrics.matchRatePct,
       decimals: 1,
       useDotThousands: false,
       suffix: '%',
-      change: '5.4%',
-      progress: 97,
+      subNote: `${approvedTechs.length} thợ đã duyệt`,
+      progress: Math.round(liveMetrics.matchRatePct),
       barColor: 'bg-emerald-500',
     },
   ];
@@ -341,9 +396,8 @@ export const AdminDashboard = () => {
                   useDotThousands={card.useDotThousands}
                 />
               </span>
-              <span className="inline-flex items-center gap-0.5 text-xs font-mono font-medium text-slate-500 tabular-nums">
-                {card.change}
-                <ArrowUp className="w-3.5 h-3.5 text-emerald-500" />
+              <span className="text-[11px] font-medium text-slate-500 whitespace-nowrap">
+                {card.subNote}
               </span>
             </div>
 
@@ -431,7 +485,7 @@ export const AdminDashboard = () => {
               </defs>
 
               {/* Horizontal Grid Lines & Y-Axis Ticks */}
-              {[0, 125, 250, 375, 500].map((val) => {
+              {chartGeom.yTicks.map((val) => {
                 const y =
                   chartGeom.padTop +
                   chartGeom.plotH -
@@ -452,7 +506,7 @@ export const AdminDashboard = () => {
                       textAnchor="end"
                       className="fill-slate-400 font-mono text-[10px]"
                     >
-                      {val === 0 ? '0' : `${val}`}
+                      {Math.round(val)}
                     </text>
                   </g>
                 );
@@ -579,10 +633,10 @@ export const AdminDashboard = () => {
           <div className="flex items-center justify-between">
             <div>
               <h2 className="text-[15px] font-semibold text-slate-900">
-                Tỷ trọng Kênh Đặt thợ
+                Tỷ trọng Trạng thái Đơn hàng
               </h2>
               <p className="text-xs text-slate-400 mt-0.5">
-                Phân bổ nguồn đơn tháng 11
+                Phân bổ trực tiếp từ PostgreSQL
               </p>
             </div>
             <Link
@@ -634,7 +688,7 @@ export const AdminDashboard = () => {
                 textAnchor="middle"
                 className="fill-slate-900 font-mono text-lg font-semibold"
               >
-                {420 + Math.max(0, orders.length - 4)}
+                {liveMetrics.total}
               </text>
               <text
                 x="110"
@@ -642,7 +696,7 @@ export const AdminDashboard = () => {
                 textAnchor="middle"
                 className="fill-slate-400 text-[10px]"
               >
-                đơn tháng 11
+                tổng đơn thật
               </text>
             </svg>
           </div>
@@ -685,23 +739,7 @@ export const AdminDashboard = () => {
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-slate-100 text-[11px] font-semibold text-slate-500 whitespace-nowrap">
-                  <th className="py-2.5 pr-1.5 w-6">
-                    <input
-                      type="checkbox"
-                      aria-label="Chọn tất cả danh mục"
-                      checked={
-                        categories.length > 0 &&
-                        selectedCatIds.length === categories.length
-                      }
-                      onChange={(e) =>
-                        setSelectedCatIds(
-                          e.target.checked ? categories.map((c) => c.id) : []
-                        )
-                      }
-                      className="rounded border-slate-300 text-blue-600 focus:ring-blue-600"
-                    />
-                  </th>
-                  <th className="py-2.5 px-1.5">Hạng mục dịch vụ</th>
+                  <th className="py-2.5 pr-1.5">Hạng mục dịch vụ</th>
                   <th className="py-2.5 px-1.5">Nhóm</th>
                   <th className="py-2.5 px-1.5">Khung giá</th>
                   <th className="py-2.5 pl-1.5 text-right">Trạng thái</th>
@@ -723,15 +761,6 @@ export const AdminDashboard = () => {
                       className="hover:bg-slate-50/70 transition-colors"
                     >
                       <td className="py-3 pr-1.5">
-                        <input
-                          type="checkbox"
-                          aria-label={`Chọn ${cat.name}`}
-                          checked={selectedCatIds.includes(cat.id)}
-                          onChange={() => toggleSelectCat(cat.id)}
-                          className="rounded border-slate-300 text-blue-600 focus:ring-blue-600"
-                        />
-                      </td>
-                      <td className="py-3 px-1.5">
                         <div className="flex items-center gap-2.5">
                           <div className="w-8 h-8 rounded-full bg-slate-100 border border-slate-200/70 flex items-center justify-center flex-shrink-0">
                             {getCategoryIcon(cat.code)}
@@ -802,7 +831,7 @@ export const AdminDashboard = () => {
                 {topTechnicians.map((tech, idx) => {
                   const primaryArea = tech.operatingAreas?.[0] || 'Hải Châu';
                   const estRevenueMillion = (
-                    ((tech.completedJobs || 10) * 285000) /
+                    ((tech.completedJobs ?? 0) * 285000) /
                     1_000_000
                   ).toFixed(1);
                   const initials = tech.fullName
@@ -895,9 +924,9 @@ export const AdminDashboard = () => {
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <img
-                      src={tech.avatar}
+                      src={resolveAvatarSrc(tech.avatar)}
                       alt={tech.fullName}
-                      className="w-9 h-9 rounded-full object-cover border border-slate-200 flex-shrink-0"
+                      className="w-9 h-9 rounded-full object-cover border border-slate-200 bg-slate-50 flex-shrink-0"
                     />
                     <div className="min-w-0">
                       <p className="text-xs font-semibold text-slate-900 truncate">
@@ -908,14 +937,13 @@ export const AdminDashboard = () => {
                       </p>
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => approveTechnician(tech.id)}
+                  <Link
+                    to="/admin/approvals"
                     className="px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-medium inline-flex items-center gap-1 flex-shrink-0 transition-colors"
                   >
                     <CheckCircle2 className="w-3.5 h-3.5" />
-                    <span>Duyệt nhanh</span>
-                  </button>
+                    <span>Thẩm định</span>
+                  </Link>
                 </div>
               ))}
             </div>

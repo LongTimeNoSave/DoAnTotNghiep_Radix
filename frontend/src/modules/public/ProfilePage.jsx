@@ -7,6 +7,7 @@ import { AddressAutocompleteInput } from '../../components/common/AddressAutocom
 import { CompactMapPicker } from '../../components/common/CompactMapPicker';
 import { resolveDaNangCoords } from '../../services/mockApi';
 import { evaluateWorkerCompliance } from '../../utils/credentialUtils';
+import { resolveAvatarSrc, sanitizeCustomAvatar } from '../../utils/avatarUtils';
 import {
   User,
   Mail,
@@ -30,13 +31,6 @@ import {
   ArrowRight,
   Save
 } from 'lucide-react';
-
-const AVATAR_PRESETS = [
-  'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=300&q=80',
-  'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=300&q=80',
-  'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=300&q=80',
-  'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=300&q=80',
-];
 
 const resizeAvatarFile = (file) =>
   new Promise((resolve, reject) => {
@@ -91,7 +85,7 @@ export const ProfilePage = () => {
       (role === 'admin'
         ? 'Trung tâm Điều phối RADIX — Quận Hải Châu, TP. Đà Nẵng'
         : 'Đường Nguyễn Văn Linh, Quận Hải Châu, TP. Đà Nẵng'),
-    avatar: currentUser?.avatar || ''
+    avatar: sanitizeCustomAvatar(currentUser?.avatar)
   });
 
   const [passData, setPassData] = useState({
@@ -117,7 +111,7 @@ export const ProfilePage = () => {
         (role === 'admin'
           ? 'Trung tâm Điều phối RADIX — Quận Hải Châu, TP. Đà Nẵng'
           : 'Đường Nguyễn Văn Linh, Quận Hải Châu, TP. Đà Nẵng'),
-      avatar: currentUser.avatar || ''
+      avatar: sanitizeCustomAvatar(currentUser.avatar)
     });
     setInfoError('');
     setInfoSaved(false);
@@ -251,7 +245,7 @@ export const ProfilePage = () => {
         fullName: cleanName,
         phone: formData.phone.trim(),
         address: formData.address.trim(),
-        avatar: formData.avatar || myTechProfile.avatar
+        avatar: resolveAvatarSrc(formData.avatar)
       });
     }
 
@@ -354,17 +348,11 @@ export const ProfilePage = () => {
             {/* Avatar + Nút Tải ảnh từ thiết bị */}
             <div className="flex flex-col items-center text-center">
               <div className="relative group">
-                {formData.avatar ? (
-                  <img
-                    src={formData.avatar}
-                    alt={formData.fullName}
-                    className="w-24 h-24 rounded-2xl object-cover border-2 border-slate-200 shadow-xs bg-slate-100"
-                  />
-                ) : (
-                  <div className="w-24 h-24 rounded-2xl bg-blue-600 text-white font-extrabold text-2xl flex items-center justify-center border-2 border-blue-200 shadow-xs">
-                    {initials}
-                  </div>
-                )}
+                <img
+                  src={resolveAvatarSrc(formData.avatar)}
+                  alt={formData.fullName || initials}
+                  className="w-24 h-24 rounded-2xl object-cover border-2 border-slate-200 shadow-xs bg-slate-50"
+                />
 
                 <button
                   type="button"
@@ -421,47 +409,32 @@ export const ProfilePage = () => {
               </div>
             </div>
 
-            {/* Chọn nhanh ảnh mẫu hoặc tải ảnh riêng */}
+            {/* Tải ảnh riêng hoặc đặt về ảnh phác họa trống */}
             <div className="pt-4 border-t border-slate-100 space-y-2">
               <div className="flex items-center justify-between text-[11px] text-slate-500">
-                <span className="font-semibold">Ảnh đại diện nhanh:</span>
+                <span>
+                  {sanitizeCustomAvatar(formData.avatar)
+                    ? 'Đang dùng ảnh tải lên riêng'
+                    : 'Đang dùng ảnh phác họa trống mặc định'}
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="text-blue-600 hover:underline font-semibold"
+                  className="flex-1 py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold transition-colors flex items-center justify-center gap-1.5"
                 >
-                  Tải ảnh từ máy
+                  <Camera className="w-3.5 h-3.5 text-blue-600" />
+                  <span>Tải ảnh từ máy tính</span>
                 </button>
-              </div>
-              <div className="flex items-center justify-center gap-2.5">
-                {AVATAR_PRESETS.map((presetUrl, idx) => (
-                  <button
-                    key={idx}
-                    type="button"
-                    onClick={() =>
-                      setFormData((prev) => ({ ...prev, avatar: presetUrl }))
-                    }
-                    className={`rounded-xl p-0.5 border-2 transition-all ${
-                      formData.avatar === presetUrl
-                        ? 'border-blue-600 scale-105'
-                        : 'border-transparent opacity-75 hover:opacity-100'
-                    }`}
-                  >
-                    <img
-                      src={presetUrl}
-                      alt={`Ảnh mẫu ${idx + 1}`}
-                      className="w-10 h-10 rounded-lg object-cover"
-                    />
-                  </button>
-                ))}
-                {formData.avatar && (
+                {sanitizeCustomAvatar(formData.avatar) && (
                   <button
                     type="button"
                     onClick={() => setFormData((prev) => ({ ...prev, avatar: '' }))}
-                    title="Dùng chữ viết tắt mặc định"
-                    className="w-10 h-10 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-[11px] font-bold transition-colors"
+                    title="Xóa ảnh tải lên và dùng lại phác họa trống"
+                    className="py-2 px-3 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold transition-colors"
                   >
-                    {initials}
+                    Để phác họa trống
                   </button>
                 )}
               </div>

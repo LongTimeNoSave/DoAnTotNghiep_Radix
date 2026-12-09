@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useApp } from '../../context/AppContext';
 import { Modal } from '../../components/common/Modal';
+import { resolveAvatarSrc } from '../../utils/avatarUtils';
 import {
   Users,
   Layers,
@@ -350,9 +351,9 @@ export const UserCategoryMgmt = () => {
                     <td className="py-3.5 px-4">
                       <div className="flex items-center gap-3">
                         <img
-                          src={u.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=100&q=80'}
+                          src={resolveAvatarSrc(u.avatar)}
                           alt={u.fullName}
-                          className="w-9 h-9 rounded-xl object-cover border border-slate-200"
+                          className="w-9 h-9 rounded-xl object-cover border border-slate-200 bg-slate-50"
                         />
                         <div>
                           <div className="font-bold text-slate-900">{u.fullName}</div>

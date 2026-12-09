@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
+import { resolveAvatarSrc } from '../../utils/avatarUtils';
 import {
   Radar,
   MapPin,
@@ -173,9 +174,9 @@ export const AutoDispatchModal = ({
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="relative flex-shrink-0">
                     <img
-                      src={matchedTech.avatar}
+                      src={resolveAvatarSrc(matchedTech.avatar)}
                       alt={matchedTech.fullName}
-                      className="w-14 h-14 rounded-2xl object-cover border-2 border-emerald-500"
+                      className="w-14 h-14 rounded-2xl object-cover border-2 border-emerald-500 bg-slate-50"
                     />
                     <span className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-emerald-500 border-2 border-white" />
                   </div>

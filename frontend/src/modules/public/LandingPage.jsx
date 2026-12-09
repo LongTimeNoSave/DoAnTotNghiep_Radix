@@ -6,6 +6,7 @@ import { resolveDaNangCoords } from '../../services/mockApi';
 import { DirectBookingModal } from '../../components/common/DirectBookingModal';
 import { TechnicianProfileModal } from '../../components/common/TechnicianProfileModal';
 import { AddressAutocompleteInput } from '../../components/common/AddressAutocompleteInput';
+import { resolveAvatarSrc, sanitizeCustomAvatar } from '../../utils/avatarUtils';
 import {
   Search,
   MapPin,
@@ -130,7 +131,7 @@ export const LandingPage = () => {
               {/* Smart Search & Dispatch Console */}
               <form
                 onSubmit={handleQuickSearch}
-                className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xl shadow-slate-200/50 space-y-3.5"
+                className="relative z-30 bg-white p-4 rounded-2xl border border-slate-200 shadow-xl shadow-slate-200/50 space-y-3.5"
               >
                 <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
                   <div className="sm:col-span-5">
@@ -557,11 +558,15 @@ export const LandingPage = () => {
                       className="group bg-white rounded-2xl border border-slate-200 overflow-hidden transition-all hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-md flex flex-col justify-between"
                     >
                       <div>
-                        <div className="relative h-52 bg-slate-100 overflow-hidden">
+                        <div className="relative h-52 bg-slate-50 border-b border-slate-100 overflow-hidden flex items-center justify-center">
                           <img
-                            src={tech.avatar}
+                            src={resolveAvatarSrc(tech.avatar)}
                             alt={tech.fullName}
-                            className="w-full h-full object-cover object-center transition-transform duration-300 group-hover:scale-[1.03]"
+                            className={`w-full h-full transition-transform duration-300 group-hover:scale-[1.03] ${
+                              sanitizeCustomAvatar(tech.avatar)
+                                ? 'object-cover object-center'
+                                : 'object-contain p-5'
+                            }`}
                           />
                           <div
                             className={`absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full text-white text-[10px] font-semibold flex items-center gap-1 shadow-xs ${
@@ -682,10 +687,10 @@ export const LandingPage = () => {
               Đăng ký làm Thợ đối tác
             </Link>
             <Link
-              to="/worker/profile"
+              to="/technicians"
               className="px-6 py-3 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/25 font-semibold text-sm text-center transition-colors"
             >
-              Xem quy chuẩn hồ sơ
+              Xem danh bạ thợ xác minh
             </Link>
           </div>
         </div>

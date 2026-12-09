@@ -4,7 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useApp } from '../../context/AppContext';
 import { RadixLogo } from '../common/RadixLogo';
 import { ThemeLangControls } from '../common/ThemeLangControls';
-import { AIChatWidget } from '../common/AIChatWidget';
+import { resolveAvatarSrc } from '../../utils/avatarUtils';
 import {
   LayoutDashboard,
   UserCheck,
@@ -581,13 +581,9 @@ export const AdminLayout = () => {
                   className="flex items-center gap-2.5 py-1 px-2 rounded-lg hover:bg-slate-50 transition-colors"
                 >
                   <img
-                    src={
-                      role === 'admin' && currentUser?.avatar
-                        ? currentUser.avatar
-                        : 'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?auto=format&fit=crop&w=120&q=80'
-                    }
+                    src={resolveAvatarSrc(role === 'admin' ? currentUser?.avatar : '')}
                     alt="Quản trị viên"
-                    className="w-8 h-8 rounded-full object-cover border border-slate-200"
+                    className="w-8 h-8 rounded-full object-cover border border-slate-200 bg-slate-50"
                   />
                   <span className="hidden sm:inline text-xs font-medium text-slate-800 max-w-[140px] truncate">
                     {role === 'admin' && currentUser?.fullName
@@ -668,8 +664,6 @@ export const AdminLayout = () => {
           </main>
         </div>
       </div>
-
-      <AIChatWidget />
     </div>
   );
 };

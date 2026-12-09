@@ -1,4 +1,6 @@
 import json
+import re
+from datetime import datetime, timedelta
 from django.http import StreamingHttpResponse
 from django.utils import timezone
 from rest_framework import status, viewsets
@@ -12,6 +14,88 @@ from .serializers import (
     RepairOrderCreateSerializer,
     OrderMessageSerializer,
 )
+
+SCHEDULE_BUFFER_MINUTES = 120
+
+
+def _parse_scheduled_dt(scheduled_time):
+    raw = (scheduled_time or '').strip()
+    if not raw:
+        return None
+    m_iso = re.search(r'(\d{4})-(\d{1,2})-(\d{1,2})[T\s](\d{1,2}):(\d{2})', raw)
+    if m_iso:
+        y, mo, d, hh, mm = map(int, m_iso.groups())
+        return datetime(y, mo, d, hh, mm)
+
+    lower = raw.lower()
+    m_time = re.search(r'(\d{1,2})[:h](\d{2})', lower)
+    if m_time:
+        hh, mm = int(m_time.group(1)), int(m_time.group(2))
+        if ('chiều' in lower or 'tối' in lower) and hh < 12:
+            hh += 12
+        now_local = timezone.localtime(timezone.now())
+        base = datetime(now_local.year, now_local.month, now_local.day, hh, mm)
+        m_dmy = re.search(r'(\d{1,2})/(\d{1,2})(?:/(\d{4}))?', lower)
+        if m_dmy:
+            day_v, mon_v = int(m_dmy.group(1)), int(m_dmy.group(2))
+            yr_v = int(m_dmy.group(3)) if m_dmy.group(3) else now_local.year
+            base = datetime(yr_v, mon_v, day_v, hh, mm)
+        elif 'ngày mai' in lower or 'mai' in lower:
+            base += timedelta(days=1)
+        elif 'ngày kia' in lower or 'mốt' in lower:
+            base += timedelta(days=2)
+        return base
+    return None
+
+
+def _check_schedule_conflict(target_order, existing_orders):
+    if not existing_orders:
+        return None
+
+    now_local = timezone.localtime(timezone.now()).replace(tzinfo=None)
+    if target_order.urgency != 'scheduled':
+        for existing in existing_orders:
+            if existing.status == 'in_progress' or existing.urgency != 'scheduled':
+                return (
+                    f'Bạn đang xử lý ca cấp tốc #{existing.order_number}. '
+                    'Vui lòng báo hoàn thành ca hiện tại trước khi nhận thêm đơn cấp tốc.'
+                )
+            existing_dt = _parse_scheduled_dt(existing.scheduled_time)
+            if existing_dt:
+                diff_min = abs((existing_dt - now_local).total_seconds()) / 60.0
+                if diff_min < SCHEDULE_BUFFER_MINUTES:
+                    return (
+                        f'Bạn sắp đến giờ lịch hẹn #{existing.order_number} ({existing.scheduled_time}). '
+                        'Cần khoảng đệm tối thiểu 2 giờ cho đơn cấp tốc.'
+                    )
+        return None
+
+    target_dt = _parse_scheduled_dt(target_order.scheduled_time)
+    target_norm = (target_order.scheduled_time or '').strip().lower()
+
+    for existing in existing_orders:
+        if existing.urgency == 'scheduled':
+            existing_dt = _parse_scheduled_dt(existing.scheduled_time)
+            if target_dt and existing_dt:
+                diff_min = abs((target_dt - existing_dt).total_seconds()) / 60.0
+                if diff_min < SCHEDULE_BUFFER_MINUTES:
+                    return (
+                        f'Trùng khung giờ với lịch hẹn #{existing.order_number} ({existing.scheduled_time}). '
+                        'Hai lịch hẹn cần cách nhau tối thiểu 2 giờ.'
+                    )
+            elif target_norm and target_norm == (existing.scheduled_time or '').strip().lower():
+                return (
+                    f'Trùng thời gian hẹn ({existing.scheduled_time}) với đơn #{existing.order_number}.'
+                )
+        else:
+            if target_dt:
+                diff_from_now = (target_dt - now_local).total_seconds() / 60.0
+                if -30 <= diff_from_now < SCHEDULE_BUFFER_MINUTES:
+                    return (
+                        f'Lịch hẹn #{target_order.order_number} ({target_order.scheduled_time}) quá sát ca cấp tốc '
+                        f'#{existing.order_number} đang thực hiện (cần cách tối thiểu 2 giờ).'
+                    )
+    return None
 
 
 class RepairOrderViewSet(viewsets.ModelViewSet):
@@ -42,6 +126,30 @@ class RepairOrderViewSet(viewsets.ModelViewSet):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
+        urgency = serializer.validated_data.get('urgency', 'immediate')
+        category = serializer.validated_data.get('category')
+        if urgency == 'immediate' and category is not None:
+            existing_immediate = RepairOrder.objects.filter(
+                customer=request.user,
+                category=category,
+                urgency='immediate',
+                status__in=['pending', 'accepted', 'in_progress', 'completed'],
+            ).order_by('-created_at').first()
+            if existing_immediate:
+                return Response(
+                    {
+                        'detail': (
+                            f'Bạn đang có đơn cấp tốc #{existing_immediate.order_number} '
+                            f'cho hạng mục {category.name} chưa hoàn tất. '
+                            'Vui lòng hoàn tất hoặc hủy đơn hiện tại trước khi đặt thêm đơn cấp tốc cùng hạng mục '
+                            '(hoặc chọn chế độ Hẹn giờ trước).'
+                        ),
+                        'existing_order_id': str(existing_immediate.id),
+                        'existing_order_number': existing_immediate.order_number,
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
         tech = serializer.validated_data.get('technician')
         initial_status = 'accepted' if tech else 'pending'
         accepted_at = timezone.now() if tech else None
@@ -53,6 +161,11 @@ class RepairOrderViewSet(viewsets.ModelViewSet):
         )
 
         if tech:
+            if urgency != 'scheduled':
+                tech_profile = getattr(tech, 'technician_profile', None)
+                if tech_profile and tech_profile.is_available:
+                    tech_profile.is_available = False
+                    tech_profile.save(update_fields=['is_available'])
             OrderMessage.objects.create(
                 order=order,
                 sender_name='Hệ thống RADIX',
@@ -70,6 +183,18 @@ class RepairOrderViewSet(viewsets.ModelViewSet):
         if order.status != 'pending':
             return Response({'detail': 'Đơn hàng không ở trạng thái chờ nhận.'}, status=400)
 
+        existing_active = list(
+            RepairOrder.objects.filter(
+                technician=request.user, status__in=('accepted', 'in_progress')
+            ).exclude(pk=order.pk)
+        )
+        conflict_msg = _check_schedule_conflict(order, existing_active)
+        if conflict_msg:
+            return Response(
+                {'detail': conflict_msg},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
         order.technician = request.user
         order.status = 'accepted'
         order.accepted_at = timezone.now()
@@ -77,7 +202,11 @@ class RepairOrderViewSet(viewsets.ModelViewSet):
 
         tech_profile, _ = TechnicianProfile.objects.get_or_create(user=request.user)
         tech_profile.acceptance_rate = min(100.0, round(tech_profile.acceptance_rate + 0.5, 2))
-        tech_profile.save(update_fields=['acceptance_rate'])
+        update_fields = ['acceptance_rate']
+        if order.urgency != 'scheduled':
+            tech_profile.is_available = False
+            update_fields.append('is_available')
+        tech_profile.save(update_fields=update_fields)
 
         OrderMessage.objects.create(
             order=order,
@@ -115,6 +244,22 @@ class RepairOrderViewSet(viewsets.ModelViewSet):
             order.accepted_at = timezone.now()
         elif order.technician != request.user or order.status not in ('accepted', 'in_progress'):
             return Response({'detail': 'Không thể bắt đầu thực hiện đơn này.'}, status=400)
+
+        other_in_progress = (
+            RepairOrder.objects.filter(technician=request.user, status='in_progress')
+            .exclude(pk=order.pk)
+            .first()
+        )
+        if other_in_progress:
+            return Response(
+                {
+                    'detail': (
+                        f'Bạn đang thi công đơn #{other_in_progress.order_number}. '
+                        'Vui lòng báo hoàn thành đơn hiện tại trước khi bắt đầu ca khác.'
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
         order.status = 'in_progress'
         order.started_at = order.started_at or timezone.now()
@@ -174,12 +319,15 @@ class RepairOrderViewSet(viewsets.ModelViewSet):
             text=f"Kỹ thuật viên {request.user.full_name} đã báo hoàn thành công việc với chi phí nghiệm thu {final_price_int:,} đ.".replace(',', '.'),
         )
 
-        # Tự động mở lại trạng thái Rảnh nếu thợ không còn ca đang sửa nào khác
+        # Tự động mở lại trạng thái Rảnh nếu thợ không còn ca cấp tốc / đang thi công nào khác
         tech_profile = getattr(request.user, 'technician_profile', None)
         if tech_profile:
-            still_busy = RepairOrder.objects.filter(
-                technician=request.user, status='in_progress'
-            ).exists()
+            still_busy = (
+                RepairOrder.objects.filter(technician=request.user, status='in_progress').exists()
+                or RepairOrder.objects.filter(
+                    technician=request.user, status='accepted', urgency='immediate'
+                ).exists()
+            )
             if not still_busy and not tech_profile.is_available:
                 tech_profile.is_available = True
                 tech_profile.save(update_fields=['is_available'])
@@ -188,14 +336,49 @@ class RepairOrderViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=['post'])
     def confirm(self, request, pk=None):
-        """Khách hàng nghiệm thu hoàn tất, kích hoạt bảo hành 30 ngày & đánh giá."""
+        """Khách hàng thanh toán (Tiền mặt / VietQR), nghiệm thu & kích hoạt bảo hành 30 ngày."""
         order = self.get_object()
         if order.customer != request.user or order.status != 'completed':
             return Response({'detail': 'Đơn hàng chưa sẵn sàng nghiệm thu.'}, status=400)
 
+        method = request.data.get('payment_method')
+        if method in ('cash', 'bank_transfer'):
+            order.payment_method = method
+
+        ref = (request.data.get('payment_reference') or '').strip()
+        prefix = 'VQR' if order.payment_method == 'bank_transfer' else 'TM'
+        order.payment_reference = ref or f"{prefix}-{order.order_number}"
+        order.payment_status = 'paid'
+        order.paid_at = timezone.now()
+
         order.status = 'finished'
         order.activate_warranty()
-        order.save(update_fields=['status', 'warranty_code', 'warranty_expires_at'])
+        order.save(
+            update_fields=[
+                'payment_method',
+                'payment_status',
+                'payment_reference',
+                'paid_at',
+                'status',
+                'warranty_code',
+                'warranty_expires_at',
+            ]
+        )
+
+        method_label = (
+            'Chuyển khoản VietQR 24/7'
+            if order.payment_method == 'bank_transfer'
+            else 'Tiền mặt tại nhà'
+        )
+        OrderMessage.objects.create(
+            order=order,
+            sender_name='Hệ thống RADIX',
+            is_system=True,
+            text=(
+                f"Khách hàng đã xác nhận thanh toán ({method_label} · Mã GD {order.payment_reference}) "
+                f"và kích hoạt Phiếu Bảo hành điện tử 30 ngày #{order.warranty_code}."
+            ),
+        )
 
         if order.technician:
             tech_profile = getattr(order.technician, 'technician_profile', None)
@@ -225,6 +408,18 @@ class RepairOrderViewSet(viewsets.ModelViewSet):
         order.cancelled_at = timezone.now()
         order.save(update_fields=['status', 'cancel_reason', 'cancelled_at'])
 
+        # Nếu đơn cấp tốc đã có thợ nhận bị hủy -> mở lại trạng thái Rảnh cho thợ nếu không còn ca đang chạy
+        if order.technician and order.urgency != 'scheduled':
+            tech_profile = getattr(order.technician, 'technician_profile', None)
+            if tech_profile and not tech_profile.is_available:
+                has_other_active = RepairOrder.objects.filter(
+                    technician=order.technician,
+                    status__in=('accepted', 'in_progress'),
+                ).exclude(pk=order.pk).exclude(urgency='scheduled', status='accepted').exists()
+                if not has_other_active:
+                    tech_profile.is_available = True
+                    tech_profile.save(update_fields=['is_available'])
+
         OrderMessage.objects.create(
             order=order,
             sender_name='Hệ thống RADIX',
@@ -244,14 +439,24 @@ class RepairOrderViewSet(viewsets.ModelViewSet):
             return Response(OrderMessageSerializer(msgs, many=True).data)
 
         text = (request.data.get('text') or '').strip()
-        if not text:
-            return Response({'text': ['Nội dung tin nhắn không được để trống.']}, status=400)
+        image_url = (request.data.get('image_url') or '').strip()
+        if not text and not image_url:
+            return Response(
+                {'text': ['Vui lòng nhập nội dung tin nhắn hoặc đính kèm ảnh hiện trường.']},
+                status=400,
+            )
+        if len(image_url) > 3_500_000:
+            return Response(
+                {'image_url': ['Ảnh đính kèm quá lớn. Vui lòng chọn ảnh dung lượng nhỏ hơn.']},
+                status=400,
+            )
 
         msg = OrderMessage.objects.create(
             order=order,
             sender=request.user,
             sender_name=request.user.full_name,
             text=text,
+            image_url=image_url,
         )
         return Response(OrderMessageSerializer(msg).data, status=status.HTTP_201_CREATED)
 

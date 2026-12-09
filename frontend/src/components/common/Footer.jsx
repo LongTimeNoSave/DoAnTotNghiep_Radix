@@ -101,7 +101,7 @@ export const Footer = () => {
 
         <div className="border-t border-slate-800 mt-10 pt-6 flex flex-col sm:flex-row justify-between items-center gap-4 text-xs text-slate-500">
           <p>© 2026 RADIX Repair Platform · Đồ án Tốt nghiệp Công nghệ Thông tin.</p>
-          <p>Ảnh minh họa kỹ thuật viên từ Unsplash · Thiết kế đồng bộ Google Stitch.</p>
+          <p>Trung tâm Điều phối Kỹ thuật Dân dụng TP. Đà Nẵng · RADIX Trust System.</p>
         </div>
       </div>
     </footer>

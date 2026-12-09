@@ -54,6 +54,30 @@ class AutoDispatchOrderView(APIView):
         service_title = request.data.get('service_title') or f"Gọi thợ nhanh: {category.name}"
         urgency = request.data.get('urgency', 'immediate')
         scheduled_time = request.data.get('scheduled_time', 'Cấp tốc 15-30 phút')
+        payment_method = request.data.get('payment_method', 'cash')
+        if payment_method not in ('cash', 'bank_transfer'):
+            payment_method = 'cash'
+
+        if urgency == 'immediate':
+            existing_immediate = RepairOrder.objects.filter(
+                customer=request.user,
+                category=category,
+                urgency='immediate',
+                status__in=['pending', 'accepted', 'in_progress', 'completed'],
+            ).order_by('-created_at').first()
+            if existing_immediate:
+                return Response(
+                    {
+                        'detail': (
+                            f'Bạn đang có đơn cấp tốc #{existing_immediate.order_number} '
+                            f'cho hạng mục {category.name} chưa hoàn tất. '
+                            'Vui lòng theo dõi hoặc hoàn tất đơn hiện tại trước khi gọi thêm thợ cùng hạng mục.'
+                        ),
+                        'existing_order_id': str(existing_immediate.id),
+                        'existing_order_number': existing_immediate.order_number,
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
 
         ranked, weights = recommend_technicians(category_code, lat, lng)
         available_ranked = [item for item in ranked if item['technician'].is_available]
@@ -71,12 +95,16 @@ class AutoDispatchOrderView(APIView):
             longitude=lng,
             urgency=urgency,
             scheduled_time=scheduled_time,
+            payment_method=payment_method,
             status='accepted' if tech_user else 'pending',
             accepted_at=timezone.now() if tech_user else None,
         )
 
         matched_payload = None
         if chosen:
+            if urgency != 'scheduled' and chosen['technician'].is_available:
+                chosen['technician'].is_available = False
+                chosen['technician'].save(update_fields=['is_available'])
             matched_payload = TechnicianProfileSerializer(chosen['technician']).data
             matched_payload['distance_km'] = chosen['distance_km']
             matched_payload['matching_score'] = chosen['matching_score']

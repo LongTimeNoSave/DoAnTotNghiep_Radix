@@ -97,6 +97,7 @@ class UserSummarySerializer(serializers.ModelSerializer):
             'role',
             'avatar_url',
             'is_active',
+            'date_joined',
         )
 
 

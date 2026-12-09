@@ -14,6 +14,28 @@ dist/
 frontend/node_modules/
 frontend/dist/
 
-# Temporary browser verification caches & heavy local AI skill assets
+# Thesis docs, Word reports, Markdown notes, diagrams & demo video (keep local only)
+*.doc
+*.docx
+*.md
+*.mp4
+*.dbml
+docs/
+schema.sql
+schema_clean.sql
+record_demo_video.py
+_demo_video_tmp/
+
+# Local AI assistant configs & temporary caches
+.agents/
+.claude/
+.gemini/
 .taste-skill/
-.agents/skills/design-taste-frontend/
+skills-lock.json
+
+# One-off local helper scripts
+convert_html.py
+create_models.py
+fix_css.py
+fix_img.py
+update_index.py

@@ -159,10 +159,14 @@ for _bin_dir in _PG_CANDIDATE_BINS:
             GEOS_LIBRARY_PATH = os.getenv('GEOS_LIBRARY_PATH', _geos_cand)
         break
 
-# Cho phép Frontend ở cổng 5173 (Vite) gọi API tới Django
+# Cho phép Frontend (Vite port 5173..5175) gọi API tới Django
 CORS_ALLOWED_ORIGINS = [
     "http://localhost:5173",
     "http://127.0.0.1:5173",
+    "http://localhost:5174",
+    "http://127.0.0.1:5174",
+    "http://localhost:5175",
+    "http://127.0.0.1:5175",
 ]
 
 # Cấu hình Django Rest Framework sử dụng JWT làm phương thức xác thực mặc định
