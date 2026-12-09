@@ -1,0 +1,41 @@
+# Python / Django
+__pycache__/
+*.py[cod]
+*$py.class
+venv/
+.venv/
+home_repair/venv/
+*.sqlite3
+.env
+
+# Node / Frontend
+node_modules/
+dist/
+frontend/node_modules/
+frontend/dist/
+
+# Thesis docs, Word reports, Markdown notes, diagrams & demo video (keep local only)
+*.doc
+*.docx
+*.md
+*.mp4
+*.dbml
+docs/
+schema.sql
+schema_clean.sql
+record_demo_video.py
+_demo_video_tmp/
+
+# Local AI assistant configs & temporary caches
+.agents/
+.claude/
+.gemini/
+.taste-skill/
+skills-lock.json
+
+# One-off local helper scripts
+convert_html.py
+create_models.py
+fix_css.py
+fix_img.py
+update_index.py
