@@ -317,7 +317,7 @@ export const RequestMatching = () => {
             <span>RADIX MATCHING ENGINE · TP. ĐÀ NẴNG</span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-headline font-extrabold text-slate-900 tracking-tight">
-            Đăng yêu cầu &amp; Điều phối thợ tối ưu
+            Đặt thợ sửa chữa nhanh
           </h1>
           <p className="text-sm text-slate-600 mt-1">
             Hệ thống xếp hạng thợ theo 4 tiêu chí: khoảng cách, điểm uy tín, tỷ lệ nhận việc và trạng thái sẵn sàng.

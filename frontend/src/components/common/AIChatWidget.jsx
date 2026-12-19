@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useApp } from '../../context/AppContext';
+import { backendApi } from '../../services/backendApi';
 import {
   Bot,
   X,
@@ -171,6 +172,7 @@ export const AIChatWidget = () => {
   const [messages, setMessages] = useState([buildWelcomeMessage()]);
   const [inputValue, setInputValue] = useState('');
   const [isTyping, setIsTyping] = useState(false);
+  const [aiEngineLabel, setAiEngineLabel] = useState('Local AI');
 
   const messagesEndRef = useRef(null);
   const typingTimeoutRef = useRef(null);
@@ -187,7 +189,7 @@ export const AIChatWidget = () => {
     };
   }, []);
 
-  const sendUserQuery = (rawText) => {
+  const sendUserQuery = async (rawText) => {
     const text = rawText.trim();
     if (!text || isTyping) return;
 
@@ -198,11 +200,40 @@ export const AIChatWidget = () => {
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
     };
 
+    const recentHistory = messages.slice(-6).map((m) => ({
+      sender: m.sender,
+      text: m.text,
+    }));
+
     setMessages((prev) => [...prev, userMsg]);
     setInputValue('');
     setIsTyping(true);
 
+    try {
+      const res = await backendApi.askLocalAi(text, recentHistory);
+      if (res?.reply) {
+        setAiEngineLabel(
+          res.engine === 'ollama'
+            ? `Ollama · ${res.model || 'local'}`
+            : 'Local RAG · PostgreSQL'
+        );
+        const botMsg = {
+          id: `b-${Date.now()}`,
+          sender: 'bot',
+          text: res.reply,
+          action: res.action || null,
+          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        };
+        setMessages((prev) => [...prev, botMsg]);
+        setIsTyping(false);
+        return;
+      }
+    } catch {
+      // Fallback sang bo tra loi offline khi Backend chua bat
+    }
+
     typingTimeoutRef.current = setTimeout(() => {
+      setAiEngineLabel('Local Offline');
       const reply = generateBotReply(text, categories, technicians);
       const botMsg = {
         id: `b-${Date.now()}`,
@@ -213,7 +244,7 @@ export const AIChatWidget = () => {
       };
       setMessages((prev) => [...prev, botMsg]);
       setIsTyping(false);
-    }, 650);
+    }, 450);
   };
 
   const handleSubmit = (e) => {
@@ -334,7 +365,7 @@ export const AIChatWidget = () => {
             </div>
             <p className="text-[11px] text-blue-100 mt-0.5 flex items-center gap-1">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 inline-block"></span>
-              Tư vấn giá & tìm thợ tự động
+              <span>{aiEngineLabel} · Đà Nẵng</span>
             </p>
           </div>
         </div>

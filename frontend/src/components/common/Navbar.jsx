@@ -312,7 +312,7 @@ export const Navbar = () => {
                   }`}
                 >
                   <Sparkles className="w-4 h-4 text-teal-600" />
-                  <span>Đăng yêu cầu &amp; Matching</span>
+                  <span>Đặt thợ ngay</span>
                 </Link>
                 <Link
                   to="/favorites"
@@ -730,7 +730,7 @@ export const Navbar = () => {
                 onClick={() => setIsMobileMenuOpen(false)}
                 className="block px-3 py-2.5 rounded-lg text-sm font-semibold text-blue-700 bg-blue-50"
               >
-                Đăng yêu cầu &amp; Tìm thợ
+                Đặt thợ ngay
               </Link>
               <Link
                 to="/favorites"

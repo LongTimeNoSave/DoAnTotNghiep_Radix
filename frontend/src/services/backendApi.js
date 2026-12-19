@@ -106,6 +106,8 @@ export const mapReviewFromApi = (r) => ({
 
 export const backendApi = {
   ping: () => axiosClient.get('/api/ping/', { timeout: 1500 }),
+  askLocalAi: (message, history = []) =>
+    axiosClient.post('/api/ai/chat/', { message, history }, { timeout: 95000 }),
   register: (payload) => axiosClient.post('/api/register/', payload),
   obtainToken: (username, password) =>
     axiosClient.post('/api/token/', { username, password }),

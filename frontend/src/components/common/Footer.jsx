@@ -27,7 +27,7 @@ export const Footer = () => {
             <ul className="space-y-2 text-xs text-slate-400">
               <li>
                 <Link to="/matching" className="hover:text-white transition-colors">
-                  Đăng yêu cầu &amp; Ghép thợ tự động
+                  Đặt thợ ngay
                 </Link>
               </li>
               <li>
