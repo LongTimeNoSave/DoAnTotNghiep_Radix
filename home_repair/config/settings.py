@@ -133,11 +133,32 @@ USE_TZ = True
 STATIC_URL = 'static/'
 
 
-MAILERS = {
-    'default': {
-        'BACKEND': 'django.core.mail.backends.console.EmailBackend',
-    },
-}
+# Đọc file .env cục bộ (nếu có) để nạp cấu hình Gmail SMTP an toàn không commit lên Git
+for _env_path in (BASE_DIR / '.env', BASE_DIR.parent / '.env'):
+    if _env_path.is_file():
+        with open(_env_path, encoding='utf-8') as _f:
+            for _line in _f:
+                _line = _line.strip()
+                if not _line or _line.startswith('#') or '=' not in _line:
+                    continue
+                _k, _v = _line.split('=', 1)
+                os.environ.setdefault(_k.strip(), _v.strip().strip('"').strip("'"))
+
+# Cấu hình gửi Email thật qua Gmail SMTP (tự động lùi về console khi chưa cấu hình .env)
+EMAIL_HOST = os.getenv('EMAIL_HOST', 'smtp.gmail.com')
+EMAIL_PORT = int(os.getenv('EMAIL_PORT', '587'))
+EMAIL_USE_TLS = os.getenv('EMAIL_USE_TLS', 'True').lower() in ('1', 'true', 'yes')
+EMAIL_HOST_USER = os.getenv('EMAIL_HOST_USER', '').strip()
+EMAIL_HOST_PASSWORD = os.getenv('EMAIL_HOST_PASSWORD', '').replace(' ', '').strip()
+DEFAULT_FROM_EMAIL = os.getenv('DEFAULT_FROM_EMAIL', '') or (
+    f'RADIX Repair Đà Nẵng <{EMAIL_HOST_USER}>' if EMAIL_HOST_USER else 'RADIX Repair <noreply@radix.vn>'
+)
+EMAIL_BACKEND = (
+    'django.core.mail.backends.smtp.EmailBackend'
+    if (EMAIL_HOST_USER and EMAIL_HOST_PASSWORD)
+    else 'django.core.mail.backends.console.EmailBackend'
+)
+EMAIL_TIMEOUT = 15
 
 # Tự động dò đường dẫn thư viện PostGIS / GDAL trên Windows (PostgreSQL 18 / 17 / 16) hoặc qua biến môi trường
 _PG_CANDIDATE_BINS = [

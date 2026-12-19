@@ -257,3 +257,152 @@ class AdminTechnicianApprovalView(APIView):
 
         tech.save(update_fields=update_fields)
         return Response(TechnicianProfileSerializer(tech).data)
+
+
+class PasswordResetRequestView(APIView):
+    """POST /api/password-reset/request/ — Tạo mã OTP 6 số (hiệu lực 10 phút) và gửi qua Gmail SMTP."""
+
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        import secrets
+        from django.conf import settings
+        from django.core.cache import cache
+        from django.core.mail import send_mail
+
+        email = (request.data.get('email') or '').strip().lower()
+        if not email:
+            return Response(
+                {'detail': 'Vui lòng nhập địa chỉ email đã đăng ký.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        user = User.objects.filter(email__iexact=email, is_active=True).first()
+        if not user:
+            return Response(
+                {'detail': 'Không tìm thấy tài khoản đang hoạt động nào với email này.'},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        otp_code = f"{secrets.randbelow(900000) + 100000}"
+        cache_key = f"radix_pwd_reset:{email}"
+        cache.set(cache_key, {'otp': otp_code, 'attempts': 0}, timeout=600)
+
+        subject = '[RADIX] Mã xác thực đặt lại mật khẩu tài khoản'
+        plain_body = (
+            f"Xin chào {user.full_name} (tài khoản: {user.username}),\n\n"
+            f"Mã OTP đặt lại mật khẩu RADIX của bạn là: {otp_code}\n"
+            "Mã có hiệu lực trong vòng 10 phút. Vui lòng không chia sẻ mã này cho bất kỳ ai.\n\n"
+            "Trân trọng,\nHệ thống điều phối dịch vụ sửa chữa RADIX Đà Nẵng"
+        )
+        html_body = (
+            "<div style='font-family:Arial,sans-serif;max-width:480px;margin:0 auto;padding:24px;"
+            "border:1px solid #e2e8f0;border-radius:16px;background:#ffffff;'>"
+            "<h2 style='margin:0 0 8px;color:#1d4ed8;'>RADIX Repair Đà Nẵng</h2>"
+            f"<p style='color:#334155;font-size:14px;'>Xin chào <strong>{user.full_name}</strong> "
+            f"(tài khoản: <code>{user.username}</code>),</p>"
+            "<p style='color:#334155;font-size:14px;'>Bạn vừa yêu cầu đặt lại mật khẩu. "
+            "Vui lòng nhập mã xác thực 6 số dưới đây vào hệ thống:</p>"
+            f"<div style='margin:20px 0;padding:16px;text-align:center;background:#eff6ff;"
+            f"border:1px dashed #2563eb;border-radius:12px;font-size:28px;font-weight:800;"
+            f"letter-spacing:8px;color:#1e3a8a;'>{otp_code}</div>"
+            "<p style='color:#64748b;font-size:12px;'>Mã có hiệu lực trong <strong>10 phút</strong>. "
+            "Nếu bạn không thực hiện yêu cầu này, hãy bỏ qua email này.</p></div>"
+        )
+
+        try:
+            send_mail(
+                subject=subject,
+                message=plain_body,
+                from_email=settings.DEFAULT_FROM_EMAIL,
+                recipient_list=[user.email],
+                html_message=html_body,
+                fail_silently=False,
+            )
+        except Exception as exc:
+            return Response(
+                {
+                    'detail': (
+                        'Không thể gửi email xác thực lúc này. '
+                        'Vui lòng kiểm tra cấu hình Gmail SMTP trong file home_repair/.env.'
+                    ),
+                    'error': str(exc),
+                },
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )
+
+        smtp_enabled = bool(settings.EMAIL_HOST_USER and settings.EMAIL_HOST_PASSWORD)
+        return Response(
+            {
+                'detail': (
+                    f'Đã gửi mã OTP 6 số đến hộp thư {user.email}. Vui lòng kiểm tra (kể cả mục Spam).'
+                    if smtp_enabled
+                    else f'Đã tạo mã OTP cho {user.email} (chế độ Console vì chưa cấu hình .env — xem mã tại cửa sổ Backend).'
+                ),
+                'smtp_enabled': smtp_enabled,
+            }
+        )
+
+
+class PasswordResetConfirmView(APIView):
+    """POST /api/password-reset/confirm/ — Xác thực mã OTP 6 số và lưu mật khẩu mới."""
+
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        from django.core.cache import cache
+
+        email = (request.data.get('email') or '').strip().lower()
+        otp = (request.data.get('otp') or '').strip()
+        new_password = request.data.get('new_password') or ''
+
+        if not email or not otp or not new_password:
+            return Response(
+                {'detail': 'Vui lòng nhập đầy đủ email, mã OTP 6 số và mật khẩu mới.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if len(new_password) < 6:
+            return Response(
+                {'detail': 'Mật khẩu mới phải có ít nhất 6 ký tự.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        cache_key = f"radix_pwd_reset:{email}"
+        record = cache.get(cache_key)
+        if not record:
+            return Response(
+                {'detail': 'Mã OTP đã hết hạn hoặc chưa được yêu cầu. Vui lòng gửi lại mã mới.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if record.get('attempts', 0) >= 5:
+            cache.delete(cache_key)
+            return Response(
+                {'detail': 'Bạn đã nhập sai OTP quá 5 lần. Vui lòng yêu cầu mã mới.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if str(record.get('otp')) != str(otp):
+            record['attempts'] = record.get('attempts', 0) + 1
+            cache.set(cache_key, record, timeout=600)
+            return Response(
+                {'detail': 'Mã OTP không chính xác. Vui lòng kiểm tra lại email.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        user = User.objects.filter(email__iexact=email, is_active=True).first()
+        if not user:
+            return Response(
+                {'detail': 'Tài khoản không tồn tại hoặc đã bị khóa.'},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        user.set_password(new_password)
+        user.save(update_fields=['password'])
+        cache.delete(cache_key)
+        return Response(
+            {
+                'detail': 'Đặt lại mật khẩu thành công! Bạn có thể đăng nhập ngay bằng mật khẩu mới.',
+                'username': user.username,
+            }
+        )
