@@ -26,6 +26,8 @@ schema.sql
 schema_clean.sql
 record_demo_video.py
 _demo_video_tmp/
+Xem_Ban_Do_Code_RADIX.html
+*.pptx
 
 # Local AI assistant configs & temporary caches
 .agents/
