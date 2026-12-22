@@ -126,8 +126,27 @@ class WorkerProfileUpdateView(generics.RetrieveUpdateAPIView):
         return profile
 
     def perform_update(self, serializer):
+        # Lưu chứng chỉ cũ trước khi cập nhật để phát hiện thay đổi hồ sơ pháp lý
+        prev_certs = list(serializer.instance.certificates or [])
+        prev_status = serializer.instance.approval_status
+
+        incoming_certs = serializer.validated_data.get('certificates')
+        certs_changed = False
+        if isinstance(incoming_certs, list):
+            # Bảo mật: thợ KHÔNG được phép tự gán verified=True; mọi chứng chỉ gửi lên đều phải chờ Admin duyệt
+            sanitized_certs = []
+            for cert in incoming_certs:
+                if isinstance(cert, dict):
+                    sanitized_certs.append({**cert, 'verified': False})
+                else:
+                    sanitized_certs.append(cert)
+            serializer.validated_data['certificates'] = sanitized_certs
+            certs_changed = sanitized_certs != [
+                {**c, 'verified': False} if isinstance(c, dict) else c for c in prev_certs
+            ]
+
         instance = serializer.save()
-        if instance.approval_status == 'rejected':
+        if prev_status == 'rejected' or (prev_status == 'approved' and certs_changed):
             instance.approval_status = 'pending'
             instance.rejection_reason = ''
             instance.save(update_fields=['approval_status', 'rejection_reason'])
@@ -263,18 +282,28 @@ class PasswordResetRequestView(APIView):
     """POST /api/password-reset/request/ — Tạo mã OTP 6 số (hiệu lực 10 phút) và gửi qua Gmail SMTP."""
 
     permission_classes = [AllowAny]
+    throttle_scope = 'pwd_reset'
 
     def post(self, request):
         import secrets
+        import time
         from django.conf import settings
         from django.core.cache import cache
         from django.core.mail import send_mail
+        from django.utils.html import escape
 
         email = (request.data.get('email') or '').strip().lower()
         if not email:
             return Response(
                 {'detail': 'Vui lòng nhập địa chỉ email đã đăng ký.'},
                 status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        cooldown_key = f"radix_pwd_reset_cd:{email}"
+        if cache.get(cooldown_key):
+            return Response(
+                {'detail': 'Vui lòng chờ 60 giây trước khi yêu cầu gửi lại mã OTP mới.'},
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
             )
 
         user = User.objects.filter(email__iexact=email, is_active=True).first()
@@ -286,7 +315,12 @@ class PasswordResetRequestView(APIView):
 
         otp_code = f"{secrets.randbelow(900000) + 100000}"
         cache_key = f"radix_pwd_reset:{email}"
-        cache.set(cache_key, {'otp': otp_code, 'attempts': 0}, timeout=600)
+        expires_at = time.time() + 600
+        cache.set(cache_key, {'otp': otp_code, 'attempts': 0, 'expires_at': expires_at}, timeout=600)
+        cache.set(cooldown_key, True, timeout=60)
+
+        safe_full_name = escape(user.full_name)
+        safe_username = escape(user.username)
 
         subject = '[RADIX] Mã xác thực đặt lại mật khẩu tài khoản'
         plain_body = (
@@ -299,8 +333,8 @@ class PasswordResetRequestView(APIView):
             "<div style='font-family:Arial,sans-serif;max-width:480px;margin:0 auto;padding:24px;"
             "border:1px solid #e2e8f0;border-radius:16px;background:#ffffff;'>"
             "<h2 style='margin:0 0 8px;color:#1d4ed8;'>RADIX Repair Đà Nẵng</h2>"
-            f"<p style='color:#334155;font-size:14px;'>Xin chào <strong>{user.full_name}</strong> "
-            f"(tài khoản: <code>{user.username}</code>),</p>"
+            f"<p style='color:#334155;font-size:14px;'>Xin chào <strong>{safe_full_name}</strong> "
+            f"(tài khoản: <code>{safe_username}</code>),</p>"
             "<p style='color:#334155;font-size:14px;'>Bạn vừa yêu cầu đặt lại mật khẩu. "
             "Vui lòng nhập mã xác thực 6 số dưới đây vào hệ thống:</p>"
             f"<div style='margin:20px 0;padding:16px;text-align:center;background:#eff6ff;"
@@ -320,6 +354,7 @@ class PasswordResetRequestView(APIView):
                 fail_silently=False,
             )
         except Exception as exc:
+            cache.delete(cooldown_key)
             return Response(
                 {
                     'detail': (
@@ -348,9 +383,14 @@ class PasswordResetConfirmView(APIView):
     """POST /api/password-reset/confirm/ — Xác thực mã OTP 6 số và lưu mật khẩu mới."""
 
     permission_classes = [AllowAny]
+    throttle_scope = 'pwd_reset'
 
     def post(self, request):
+        import hmac
+        import time
+        from django.contrib.auth.password_validation import validate_password
         from django.core.cache import cache
+        from django.core.exceptions import ValidationError as DjangoValidationError
 
         email = (request.data.get('email') or '').strip().lower()
         otp = (request.data.get('otp') or '').strip()
@@ -359,11 +399,6 @@ class PasswordResetConfirmView(APIView):
         if not email or not otp or not new_password:
             return Response(
                 {'detail': 'Vui lòng nhập đầy đủ email, mã OTP 6 số và mật khẩu mới.'},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        if len(new_password) < 6:
-            return Response(
-                {'detail': 'Mật khẩu mới phải có ít nhất 6 ký tự.'},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
@@ -382,9 +417,10 @@ class PasswordResetConfirmView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        if str(record.get('otp')) != str(otp):
+        if not hmac.compare_digest(str(record.get('otp', '')), str(otp)):
             record['attempts'] = record.get('attempts', 0) + 1
-            cache.set(cache_key, record, timeout=600)
+            remaining_ttl = max(1, int(record.get('expires_at', time.time() + 60) - time.time()))
+            cache.set(cache_key, record, timeout=remaining_ttl)
             return Response(
                 {'detail': 'Mã OTP không chính xác. Vui lòng kiểm tra lại email.'},
                 status=status.HTTP_400_BAD_REQUEST,
@@ -395,6 +431,14 @@ class PasswordResetConfirmView(APIView):
             return Response(
                 {'detail': 'Tài khoản không tồn tại hoặc đã bị khóa.'},
                 status=status.HTTP_404_NOT_FOUND,
+            )
+
+        try:
+            validate_password(new_password, user=user)
+        except DjangoValidationError as exc:
+            return Response(
+                {'detail': ' '.join(exc.messages)},
+                status=status.HTTP_400_BAD_REQUEST,
             )
 
         user.set_password(new_password)

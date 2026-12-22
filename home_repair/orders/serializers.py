@@ -107,7 +107,11 @@ class RepairOrderCreateSerializer(serializers.ModelSerializer):
     )
     technician_id = serializers.PrimaryKeyRelatedField(
         source='technician',
-        queryset=User.objects.filter(role='technician'),
+        queryset=User.objects.filter(
+            role='technician',
+            is_active=True,
+            technician_profile__approval_status='approved',
+        ),
         required=False,
         allow_null=True,
     )
