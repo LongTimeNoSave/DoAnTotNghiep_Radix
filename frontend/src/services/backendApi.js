@@ -114,6 +114,10 @@ export const backendApi = {
   getProfile: () => axiosClient.get('/api/profile/'),
   updateProfile: (data) => axiosClient.patch('/api/profile/', data),
   changePassword: (payload) => axiosClient.post('/api/change-password/', payload),
+  requestPasswordReset: (email) =>
+    axiosClient.post('/api/password-reset/request/', { email }, { timeout: 20000 }),
+  confirmPasswordReset: (email, otp, new_password) =>
+    axiosClient.post('/api/password-reset/confirm/', { email, otp, new_password }),
   getWorkerProfile: () => axiosClient.get('/api/worker/profile/'),
   updateWorkerProfile: (data) => axiosClient.patch('/api/worker/profile/', data),
   getCategories: () => axiosClient.get('/api/categories/'),

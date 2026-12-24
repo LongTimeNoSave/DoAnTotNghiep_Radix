@@ -16,6 +16,17 @@ from pathlib import Path
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
+# Đọc file .env cục bộ SỚM trước khi nạp SECRET_KEY, DEBUG, DATABASES và Gmail SMTP
+for _env_path in (BASE_DIR / '.env', BASE_DIR.parent / '.env'):
+    if _env_path.is_file():
+        with open(_env_path, encoding='utf-8') as _f:
+            for _line in _f:
+                _line = _line.strip()
+                if not _line or _line.startswith('#') or '=' not in _line:
+                    continue
+                _k, _v = _line.split('=', 1)
+                os.environ.setdefault(_k.strip(), _v.strip().strip('"').strip("'"))
+
 
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
@@ -133,11 +144,21 @@ USE_TZ = True
 STATIC_URL = 'static/'
 
 
-MAILERS = {
-    'default': {
-        'BACKEND': 'django.core.mail.backends.console.EmailBackend',
-    },
-}
+# Cấu hình gửi Email thật qua Gmail SMTP (tự động lùi về console khi chưa cấu hình .env)
+EMAIL_HOST = os.getenv('EMAIL_HOST', 'smtp.gmail.com')
+EMAIL_PORT = int(os.getenv('EMAIL_PORT', '587'))
+EMAIL_USE_TLS = os.getenv('EMAIL_USE_TLS', 'True').lower() in ('1', 'true', 'yes')
+EMAIL_HOST_USER = os.getenv('EMAIL_HOST_USER', '').strip()
+EMAIL_HOST_PASSWORD = os.getenv('EMAIL_HOST_PASSWORD', '').replace(' ', '').strip()
+DEFAULT_FROM_EMAIL = os.getenv('DEFAULT_FROM_EMAIL', '') or (
+    f'RADIX Repair Đà Nẵng <{EMAIL_HOST_USER}>' if EMAIL_HOST_USER else 'RADIX Repair <noreply@radix.vn>'
+)
+EMAIL_BACKEND = (
+    'django.core.mail.backends.smtp.EmailBackend'
+    if (EMAIL_HOST_USER and EMAIL_HOST_PASSWORD)
+    else 'django.core.mail.backends.console.EmailBackend'
+)
+EMAIL_TIMEOUT = 15
 
 # Tự động dò đường dẫn thư viện PostGIS / GDAL trên Windows (PostgreSQL 18 / 17 / 16) hoặc qua biến môi trường
 _PG_CANDIDATE_BINS = [
@@ -169,11 +190,22 @@ CORS_ALLOWED_ORIGINS = [
     "http://127.0.0.1:5175",
 ]
 
-# Cấu hình Django Rest Framework sử dụng JWT làm phương thức xác thực mặc định
+# Cấu hình Django Rest Framework sử dụng JWT làm phương thức xác thực mặc định + Rate Limiting
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': (
         'rest_framework_simplejwt.authentication.JWTAuthentication',
     ),
+    'DEFAULT_THROTTLE_CLASSES': (
+        'rest_framework.throttling.AnonRateThrottle',
+        'rest_framework.throttling.UserRateThrottle',
+        'rest_framework.throttling.ScopedRateThrottle',
+    ),
+    'DEFAULT_THROTTLE_RATES': {
+        'anon': '120/min',
+        'user': '300/min',
+        'ai_chat': '20/min',
+        'pwd_reset': '5/min',
+    },
 }
 
 # (Tuỳ chọn) Thiết lập thời gian hết hạn của token

@@ -16,6 +16,19 @@ from .serializers import (
 )
 
 SCHEDULE_BUFFER_MINUTES = 120
+SAFE_IMAGE_DATA_RE = re.compile(r'^data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=\s]+$', re.IGNORECASE)
+
+
+def _is_safe_image_uri(uri: str) -> bool:
+    """Chỉ chấp nhận data URI ảnh raster (jpeg/png/webp) hoặc URL http(s) — chặn svg/javascript."""
+    if not uri:
+        return True
+    if SAFE_IMAGE_DATA_RE.match(uri):
+        return True
+    lower = uri.lower()
+    if lower.startswith('https://') or lower.startswith('http://'):
+        return True
+    return False
 
 
 def _parse_scheduled_dt(scheduled_time):
@@ -102,6 +115,8 @@ class RepairOrderViewSet(viewsets.ModelViewSet):
     """API quản lý vòng đời đơn hàng 5 bước và Chat trực tiếp."""
 
     permission_classes = [IsAuthenticated]
+    # Chặn PUT/PATCH/DELETE trực tiếp để chống BOLA sửa giá/xóa đơn; mọi chuyển trạng thái đi qua @action
+    http_method_names = ['get', 'post', 'head', 'options']
 
     def get_serializer_class(self):
         if self.action == 'create':
@@ -151,6 +166,17 @@ class RepairOrderViewSet(viewsets.ModelViewSet):
                 )
 
         tech = serializer.validated_data.get('technician')
+        if tech and urgency != 'scheduled':
+            tech_busy = RepairOrder.objects.filter(
+                technician=tech,
+                status__in=('accepted', 'in_progress'),
+            ).exclude(urgency='scheduled', status='accepted').exists()
+            if tech_busy:
+                return Response(
+                    {'detail': f'Kỹ thuật viên {tech.full_name} hiện đang bận xử lý đơn cấp tốc khác.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
         initial_status = 'accepted' if tech else 'pending'
         accepted_at = timezone.now() if tech else None
 
@@ -448,7 +474,12 @@ class RepairOrderViewSet(viewsets.ModelViewSet):
         if len(image_url) > 3_500_000:
             return Response(
                 {'image_url': ['Ảnh đính kèm quá lớn. Vui lòng chọn ảnh dung lượng nhỏ hơn.']},
-                status=400,
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if image_url and not _is_safe_image_uri(image_url):
+            return Response(
+                {'image_url': ['Định dạng ảnh không hợp lệ. Chỉ chấp nhận ảnh JPEG, PNG, WEBP hoặc liên kết HTTP(S).']},
+                status=status.HTTP_400_BAD_REQUEST,
             )
 
         msg = OrderMessage.objects.create(

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { backendApi } from '../../services/backendApi';
 import { Modal } from '../../components/common/Modal';
 import { RadixLogo } from '../../components/common/RadixLogo';
 import {
@@ -28,8 +29,14 @@ export const LoginPage = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [isForgotModalOpen, setIsForgotModalOpen] = useState(false);
+  const [forgotStep, setForgotStep] = useState(1); // 1: nhap email, 2: nhap OTP + mat khau moi, 3: thanh cong
   const [forgotEmail, setForgotEmail] = useState('');
-  const [forgotSubmitted, setForgotSubmitted] = useState(false);
+  const [forgotOtp, setForgotOtp] = useState('');
+  const [forgotNewPassword, setForgotNewPassword] = useState('');
+  const [forgotConfirmPassword, setForgotConfirmPassword] = useState('');
+  const [forgotLoading, setForgotLoading] = useState(false);
+  const [forgotError, setForgotError] = useState('');
+  const [forgotInfo, setForgotInfo] = useState('');
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -59,15 +66,70 @@ export const LoginPage = () => {
     }
   };
 
-  const handleForgotSubmit = (e) => {
+  const resetForgotModal = () => {
+    setIsForgotModalOpen(false);
+    setForgotStep(1);
+    setForgotEmail('');
+    setForgotOtp('');
+    setForgotNewPassword('');
+    setForgotConfirmPassword('');
+    setForgotError('');
+    setForgotInfo('');
+    setForgotLoading(false);
+  };
+
+  const handleRequestOtp = async (e) => {
     e.preventDefault();
-    if (!forgotEmail.trim()) return;
-    setForgotSubmitted(true);
-    setTimeout(() => {
-      setForgotSubmitted(false);
-      setIsForgotModalOpen(false);
-      setForgotEmail('');
-    }, 2500);
+    const cleanEmail = forgotEmail.trim();
+    if (!cleanEmail) return;
+    setForgotError('');
+    setForgotInfo('');
+    setForgotLoading(true);
+    try {
+      const res = await backendApi.requestPasswordReset(cleanEmail);
+      setForgotInfo(
+        res?.detail || `Đã gửi mã OTP 6 số đến ${cleanEmail}. Vui lòng kiểm tra hộp thư.`
+      );
+      setForgotStep(2);
+    } catch (err) {
+      setForgotError(
+        err?.response?.data?.detail ||
+          'Không thể kết nối máy chủ gửi email. Vui lòng kiểm tra Backend.'
+      );
+    } finally {
+      setForgotLoading(false);
+    }
+  };
+
+  const handleConfirmReset = async (e) => {
+    e.preventDefault();
+    setForgotError('');
+    if (forgotNewPassword.length < 6) {
+      setForgotError('Mật khẩu mới phải có ít nhất 6 ký tự.');
+      return;
+    }
+    if (forgotNewPassword !== forgotConfirmPassword) {
+      setForgotError('Mật khẩu xác nhận không khớp.');
+      return;
+    }
+    setForgotLoading(true);
+    try {
+      const res = await backendApi.confirmPasswordReset(
+        forgotEmail.trim(),
+        forgotOtp.trim(),
+        forgotNewPassword
+      );
+      if (res?.username) {
+        setUsername(res.username);
+      }
+      setForgotStep(3);
+    } catch (err) {
+      setForgotError(
+        err?.response?.data?.detail || 'Mã OTP không đúng hoặc đã hết hạn.'
+      );
+    } finally {
+      setForgotLoading(false);
+    }
   };
 
   return (
@@ -286,57 +348,147 @@ export const LoginPage = () => {
         </div>
       </div>
 
-      {/* Modal Quên Mật Khẩu */}
+      {/* Modal Quên Mật Khẩu (OTP 6 số qua Email thật) */}
       <Modal
         isOpen={isForgotModalOpen}
-        onClose={() => setIsForgotModalOpen(false)}
-        title="Khôi phục mật khẩu tài khoản"
+        onClose={resetForgotModal}
+        title="Khôi phục mật khẩu qua Email"
         maxWidth="max-w-md"
       >
-        {forgotSubmitted ? (
+        {forgotStep === 3 ? (
           <div className="text-center py-6 space-y-3">
             <div className="w-12 h-12 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto">
               <CheckCircle className="w-6 h-6" />
             </div>
             <h4 className="text-base font-bold text-slate-900">
-              Đã gửi liên kết khôi phục!
+              Đặt lại mật khẩu thành công!
             </h4>
             <p className="text-xs text-slate-600 max-w-xs mx-auto leading-relaxed">
-              Chúng tôi đã gửi hướng dẫn đặt lại mật khẩu đến email{' '}
-              <strong>{forgotEmail}</strong>. Vui lòng kiểm tra hộp thư.
+              Mật khẩu tài khoản gắn với <strong>{forgotEmail}</strong> đã được cập nhật. Bạn có thể đăng nhập ngay bằng mật khẩu mới.
             </p>
+            <div className="pt-2">
+              <button
+                type="button"
+                onClick={resetForgotModal}
+                className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-colors"
+              >
+                Quay lại đăng nhập
+              </button>
+            </div>
           </div>
-        ) : (
-          <form onSubmit={handleForgotSubmit} className="space-y-4">
-            <p className="text-xs text-slate-600 leading-relaxed">
-              Nhập địa chỉ email đã đăng ký. Hệ thống sẽ gửi mã xác nhận và liên kết đặt lại mật khẩu mới cho bạn.
-            </p>
+        ) : forgotStep === 2 ? (
+          <form onSubmit={handleConfirmReset} className="space-y-4">
+            {forgotInfo && (
+              <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 leading-relaxed">
+                {forgotInfo}
+              </div>
+            )}
+            {forgotError && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" />
+                <span>{forgotError}</span>
+              </div>
+            )}
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                Địa chỉ email
+                Mã xác thực OTP (6 chữ số từ Email)
+              </label>
+              <input
+                type="text"
+                required
+                maxLength={6}
+                value={forgotOtp}
+                onChange={(e) => setForgotOtp(e.target.value.replace(/\D/g, ''))}
+                placeholder="VD: 482910"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-300 font-mono text-base tracking-[0.35em] text-center font-bold text-slate-900 focus:bg-white focus:border-blue-600 outline-none"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                Mật khẩu mới (tối thiểu 6 ký tự)
+              </label>
+              <input
+                type="password"
+                required
+                minLength={6}
+                value={forgotNewPassword}
+                onChange={(e) => setForgotNewPassword(e.target.value)}
+                placeholder="Nhập mật khẩu mới"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-300 text-sm text-slate-900 focus:bg-white focus:border-blue-600 outline-none"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                Nhập lại mật khẩu mới
+              </label>
+              <input
+                type="password"
+                required
+                minLength={6}
+                value={forgotConfirmPassword}
+                onChange={(e) => setForgotConfirmPassword(e.target.value)}
+                placeholder="Xác nhận mật khẩu mới"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-300 text-sm text-slate-900 focus:bg-white focus:border-blue-600 outline-none"
+              />
+            </div>
+            <div className="flex items-center justify-between gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setForgotStep(1);
+                  setForgotError('');
+                }}
+                className="text-xs font-semibold text-slate-500 hover:text-slate-800"
+              >
+                ← Đổi email / Gửi lại mã
+              </button>
+              <button
+                type="submit"
+                disabled={forgotLoading}
+                className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-xs font-bold transition-colors"
+              >
+                {forgotLoading ? 'Đang cập nhật...' : 'Xác nhận đổi mật khẩu'}
+              </button>
+            </div>
+          </form>
+        ) : (
+          <form onSubmit={handleRequestOtp} className="space-y-4">
+            <p className="text-xs text-slate-600 leading-relaxed">
+              Nhập địa chỉ email đã đăng ký tài khoản RADIX. Hệ thống sẽ gửi <strong>mã OTP 6 chữ số</strong> (hiệu lực 10 phút) trực tiếp tới hộp thư của bạn.
+            </p>
+            {forgotError && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" />
+                <span>{forgotError}</span>
+              </div>
+            )}
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                Địa chỉ email đã đăng ký
               </label>
               <input
                 type="email"
                 required
                 value={forgotEmail}
                 onChange={(e) => setForgotEmail(e.target.value)}
-                placeholder="email@example.com"
+                placeholder="email@gmail.com"
                 className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-300 text-sm text-slate-900 focus:bg-white focus:border-blue-600 outline-none transition-colors"
               />
             </div>
             <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
-                onClick={() => setIsForgotModalOpen(false)}
+                onClick={resetForgotModal}
                 className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors"
               >
                 Hủy bỏ
               </button>
               <button
                 type="submit"
-                className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-colors"
+                disabled={forgotLoading}
+                className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-xs font-bold transition-colors"
               >
-                Gửi mã xác nhận
+                {forgotLoading ? 'Đang gửi email...' : 'Gửi mã OTP 6 số'}
               </button>
             </div>
           </form>

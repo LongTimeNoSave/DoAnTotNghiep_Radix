@@ -20,15 +20,23 @@ class RecommendTechniciansView(APIView):
 
     def post(self, request):
         category_code = request.data.get('category_code', 'electric')
-        lat = float(request.data.get('latitude', 16.0544))
-        lng = float(request.data.get('longitude', 108.2022))
-        max_radius = request.data.get('max_radius_km')
-        max_radius = float(max_radius) if max_radius is not None else None
+        try:
+            lat = float(request.data.get('latitude', 16.0544))
+            lng = float(request.data.get('longitude', 108.2022))
+            max_radius = request.data.get('max_radius_km')
+            max_radius = float(max_radius) if max_radius is not None else None
+        except (TypeError, ValueError):
+            return Response(
+                {'detail': 'Tọa độ hoặc bán kính tìm kiếm không hợp lệ.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
         ranked, weights = recommend_technicians(category_code, lat, lng, max_radius)
         payload = []
         for item in ranked:
-            tech_data = TechnicianProfileSerializer(item['technician']).data
+            tech_data = TechnicianProfileSerializer(
+                item['technician'], context={'request': request}
+            ).data
             tech_data['distance_km'] = item['distance_km']
             tech_data['matching_score'] = item['matching_score']
             tech_data['score_breakdown'] = item['score_breakdown']
@@ -45,8 +53,14 @@ class AutoDispatchOrderView(APIView):
     def post(self, request):
         category_code = request.data.get('category_code', 'electric')
         category = get_object_or_404(ServiceCategory, code=category_code)
-        lat = float(request.data.get('latitude', 16.0544))
-        lng = float(request.data.get('longitude', 108.2022))
+        try:
+            lat = float(request.data.get('latitude', 16.0544))
+            lng = float(request.data.get('longitude', 108.2022))
+        except (TypeError, ValueError):
+            return Response(
+                {'detail': 'Tọa độ địa điểm không hợp lệ.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         address = request.data.get('customer_address', 'Quận Hải Châu, TP. Đà Nẵng')
         description = request.data.get(
             'description', 'Khách hàng đặt thợ nhanh qua điều phối tự động.'

@@ -1,7 +1,10 @@
+import re
 from django.contrib.auth.password_validation import validate_password
 from rest_framework import serializers
 from orders.models import ServiceCategory
 from .models import User, CustomerProfile, TechnicianProfile
+
+SAFE_AVATAR_DATA_RE = re.compile(r'^data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=\s]+$', re.IGNORECASE)
 
 
 class RegisterSerializer(serializers.ModelSerializer):
@@ -37,7 +40,7 @@ class RegisterSerializer(serializers.ModelSerializer):
         if attrs['password'] != attrs['password2']:
             raise serializers.ValidationError({'password2': 'Mật khẩu xác nhận không khớp.'})
 
-        if User.objects.filter(email=attrs['email']).exists():
+        if User.objects.filter(email__iexact=attrs['email']).exists():
             raise serializers.ValidationError({'email': 'Email này đã được sử dụng.'})
 
         return attrs
@@ -104,7 +107,7 @@ class UserSummarySerializer(serializers.ModelSerializer):
 class TechnicianProfileSerializer(serializers.ModelSerializer):
     id = serializers.UUIDField(source='user.id', read_only=True)
     full_name = serializers.CharField(source='user.full_name', read_only=True)
-    email = serializers.EmailField(source='user.email', read_only=True)
+    email = serializers.SerializerMethodField()
     phone = serializers.CharField(source='user.phone', read_only=True)
     avatar_url = serializers.CharField(source='user.avatar_url', read_only=True)
     category_codes = serializers.SlugRelatedField(
@@ -114,6 +117,12 @@ class TechnicianProfileSerializer(serializers.ModelSerializer):
         queryset=ServiceCategory.objects.all(),
         required=False,
     )
+
+    def get_email(self, obj):
+        request = self.context.get('request')
+        if request is not None and not (request.user and request.user.is_authenticated):
+            return ''
+        return obj.user.email
 
     class Meta:
         model = TechnicianProfile
@@ -185,10 +194,20 @@ class ProfileSerializer(serializers.ModelSerializer):
         read_only_fields = ('id', 'username', 'role')
 
     def validate_email(self, value):
-        qs = User.objects.filter(email=value).exclude(pk=self.instance.pk)
+        qs = User.objects.filter(email__iexact=value).exclude(pk=self.instance.pk)
         if qs.exists():
             raise serializers.ValidationError('Email này đã được sử dụng bởi tài khoản khác.')
         return value
+
+    def validate_avatar_url(self, value):
+        if not value:
+            return value
+        v = value.strip()
+        if SAFE_AVATAR_DATA_RE.match(v) or v.lower().startswith(('https://', 'http://')):
+            return v
+        raise serializers.ValidationError(
+            'Định dạng ảnh đại diện không hợp lệ. Chỉ chấp nhận JPEG/PNG/WEBP hoặc URL HTTP(S).'
+        )
 
     def update(self, instance, validated_data):
         cust_data = validated_data.pop('customer_profile', None) or {}

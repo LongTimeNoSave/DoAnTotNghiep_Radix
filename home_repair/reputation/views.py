@@ -2,6 +2,7 @@ from django.db.models import Count, Sum
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import generics, status
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -95,7 +96,10 @@ class DisputeListCreateView(generics.ListCreateAPIView):
 
     def perform_create(self, serializer):
         order = serializer.validated_data['order']
-        serializer.save(customer=self.request.user, technician=order.technician)
+        user = self.request.user
+        if user not in (order.customer, order.technician) and user.role != 'admin' and not user.is_superuser:
+            raise PermissionDenied('Bạn không có quyền gửi khiếu nại cho đơn hàng của người khác.')
+        serializer.save(customer=order.customer, technician=order.technician)
 
 
 class AdminDisputeResolveView(APIView):

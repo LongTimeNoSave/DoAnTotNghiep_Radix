@@ -166,6 +166,7 @@ class LocalAIChatView(APIView):
     """POST /api/ai/chat/ — Trợ lý AI chạy Local (Ollama + PostgreSQL RAG + Fallback)."""
 
     permission_classes = [AllowAny]
+    throttle_scope = 'ai_chat'
 
     def post(self, request):
         message = (request.data.get('message') or '').strip()
@@ -175,6 +176,10 @@ class LocalAIChatView(APIView):
                 {'detail': 'Vui lòng nhập nội dung câu hỏi.'},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        if len(message) > 1000:
+            message = message[:1000]
+        if not isinstance(history, list):
+            history = []
 
         system_prompt, categories, _, available_techs = _build_radix_rag_context()
         action = _infer_action(message)
